@@ -1,0 +1,5 @@
+numpy>=1.26,<3
+pandas>=2.0,<3
+plotly>=5.18,<7
+streamlit>=1.37,<2
+streamlit-autorefresh>=1.0,<2
