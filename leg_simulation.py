@@ -682,6 +682,38 @@ def draw_sensor_panel(fig, angle_deg):
     )
 
 
+
+# ============================================================
+# LEGEND
+# ============================================================
+
+def draw_legend(fig):
+
+    legend_text = (
+        "LEGEND\n\n"
+        "SENSORS\n"
+        "● Orange  : Piezo Acoustic 1 & 2\n"
+        "● Red     : FSR Pressure 1–5\n"
+        "● Crimson : MLX90614 Thermal\n"
+        "■ Black   : IMU Modules\n"
+        "▣ Black   : AS5600 / Goniometer\n\n"
+        "MODEL\n"
+        "■ Steel Blue : Thigh\n"
+        "■ Sea Green  : Shin\n"
+        "■ Light Gray : Shoe\n"
+        "■ Dim Gray   : Knee Sleeve"
+    )
+
+    fig.text(
+        0.02,
+        0.24,
+        legend_text,
+        fontsize=8.2,
+        family="monospace",
+        verticalalignment="top"
+    )
+
+
 # ============================================================
 # SHOE
 # ============================================================
@@ -1344,6 +1376,8 @@ draw_sensor_panel(
     knee_angle_deg
 )
 
+draw_legend(fig)
+
 
 # ============================================================
 # AXES SETTINGS
@@ -1466,6 +1500,8 @@ def update(val):
         fig,
         angle
     )
+
+    draw_legend(fig)
 
     fig.canvas.draw_idle()
 
