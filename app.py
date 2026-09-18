@@ -739,14 +739,67 @@ function createTextSprite(text, fontSize = 28, color = "#1e293b") {
   return sprite;
 }
 
+// Goniometer Dial Face Texture (Tick marks, degree indicators, central hub)
+function createGoniometerDialTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+
+  // Dial background
+  ctx.fillStyle = "#0f172a";
+  ctx.beginPath();
+  ctx.arc(128, 128, 124, 0, 2 * Math.PI);
+  ctx.fill();
+
+  // Outer bezel ring
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // Degree tick marks
+  for (let i = 0; i < 36; i++) {
+    const angle = (i * 10 * Math.PI) / 180;
+    const isMajor = i % 3 === 0;
+    const r1 = isMajor ? 88 : 98;
+    const r2 = 114;
+    ctx.lineWidth = isMajor ? 4 : 2;
+    ctx.strokeStyle = isMajor ? "#38bdf8" : "#94a3b8";
+    ctx.beginPath();
+    ctx.moveTo(128 + r1 * Math.cos(angle), 128 + r1 * Math.sin(angle));
+    ctx.lineTo(128 + r2 * Math.cos(angle), 128 + r2 * Math.sin(angle));
+    ctx.stroke();
+  }
+
+  // Inner dial circle
+  ctx.fillStyle = "#1e293b";
+  ctx.beginPath();
+  ctx.arc(128, 128, 48, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.strokeStyle = "#0284c7";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Center pointer indicator notch
+  ctx.strokeStyle = "#ef4444";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(128, 80);
+  ctx.lineTo(128, 48);
+  ctx.stroke();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  return texture;
+}
+
 // ============================================================================
-// REALISTIC ANATOMICAL HUMAN LEG PROCEDURAL MESH GENERATORS
+// REALISTIC ANATOMICAL HUMAN LEG & WEARABLE HARDWARE PROCEDURAL GENERATORS
 // ============================================================================
 
-// 1. Human Thigh (Wider upper thigh, quadriceps/hamstring contours, natural supracondylar taper)
+// 1. Human Thigh (Quadriceps, Hamstrings, IT Band, Supracondylar Taper)
 function createRealisticThighMesh(skinMaterial) {
-  const nRings = 32;
-  const nSegs = 32;
+  const nRings = 36;
+  const nSegs = 36;
   const thighLen = 0.44;
 
   const geo = new THREE.BufferGeometry();
@@ -757,10 +810,10 @@ function createRealisticThighMesh(skinMaterial) {
     const u = i / nRings; // 0 at hip (Z = 0), 1 at knee (Z = -thighLen)
     const z = -u * thighLen;
 
-    // Anatomical radii along thigh
-    const rx = 0.095 * (1.0 - 0.22 * u) + 0.008 * Math.sin(Math.PI * u);
-    const ry = 0.088 * (1.0 - 0.20 * u);
-    const cx = 0.012 * Math.sin(Math.PI * (1.0 - u)); // slight natural anterior curvature
+    // Anatomical radii along thigh: wider at proximal hip, smooth taper toward supracondylar knee
+    const rx = 0.096 * (1.0 - 0.24 * u) + 0.009 * Math.sin(Math.PI * u);
+    const ry = 0.089 * (1.0 - 0.22 * u);
+    const cx = 0.014 * Math.sin(Math.PI * (1.0 - u)); // slight natural anterior curvature
     const cy = 0.0;
 
     for (let j = 0; j <= nSegs; j++) {
@@ -769,9 +822,9 @@ function createRealisticThighMesh(skinMaterial) {
       const sinT = Math.sin(theta);
 
       // Anatomical muscle shaping: quadriceps anterior (+X), hamstrings posterior (-X), vastus lateralis (-Y)
-      const quadFactor = 1.0 + 0.12 * Math.max(0.0, cosT) * Math.sin(Math.PI * u * 0.85);
-      const hamFactor = 1.0 + 0.08 * Math.max(0.0, -cosT) * Math.sin(Math.PI * (0.2 + 0.7 * u));
-      const latFactor = 1.0 + 0.06 * Math.max(0.0, -sinT) * Math.sin(Math.PI * (0.1 + 0.7 * u));
+      const quadFactor = 1.0 + 0.14 * Math.max(0.0, cosT) * Math.sin(Math.PI * u * 0.85);
+      const hamFactor = 1.0 + 0.09 * Math.max(0.0, -cosT) * Math.sin(Math.PI * (0.2 + 0.7 * u));
+      const latFactor = 1.0 + 0.07 * Math.max(0.0, -sinT) * Math.sin(Math.PI * (0.1 + 0.7 * u));
 
       const rXMod = rx * quadFactor * hamFactor;
       const rYMod = ry * latFactor;
@@ -800,8 +853,8 @@ function createRealisticThighMesh(skinMaterial) {
   const mesh = new THREE.Mesh(geo, skinMaterial);
 
   // Hip top cap (smooth rounded dome at Z = 0)
-  const hipCapGeo = new THREE.SphereGeometry(0.092, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2);
-  hipCapGeo.scale(1.0, 0.94, 0.35);
+  const hipCapGeo = new THREE.SphereGeometry(0.093, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+  hipCapGeo.scale(1.0, 0.93, 0.35);
   const hipCap = new THREE.Mesh(hipCapGeo, skinMaterial);
   hipCap.position.set(0.008, 0, 0);
   mesh.add(hipCap);
@@ -813,27 +866,27 @@ function createRealisticThighMesh(skinMaterial) {
 function createRealisticKneeJoint(skinMaterial) {
   const kneeGroup = new THREE.Group();
 
-  // Patella (Kneecap) - prominent rounded oval anterior bump
-  const patellaGeo = new THREE.SphereGeometry(0.032, 24, 20);
+  // Patella (Kneecap) - prominent rounded oval anterior contour
+  const patellaGeo = new THREE.SphereGeometry(0.033, 24, 20);
   patellaGeo.scale(0.85, 0.95, 1.25);
   const patellaMesh = new THREE.Mesh(patellaGeo, skinMaterial);
-  patellaMesh.position.set(0.062, 0.0, -0.45);
+  patellaMesh.position.set(0.064, 0.0, -0.45);
   kneeGroup.add(patellaMesh);
 
-  // Femoral Condyles (Medial & Lateral joint surface transitions)
-  const condyleGeo = new THREE.SphereGeometry(0.042, 20, 16);
+  // Femoral & Tibial Condyles (Medial & Lateral joint surface transitions)
+  const condyleGeo = new THREE.SphereGeometry(0.043, 20, 16);
   condyleGeo.scale(1.1, 0.85, 0.95);
 
   const medCondyle = new THREE.Mesh(condyleGeo, skinMaterial);
-  medCondyle.position.set(0.015, 0.052, -0.448);
+  medCondyle.position.set(0.015, 0.054, -0.448);
   kneeGroup.add(medCondyle);
 
   const latCondyle = new THREE.Mesh(condyleGeo, skinMaterial);
-  latCondyle.position.set(0.015, -0.052, -0.448);
+  latCondyle.position.set(0.015, -0.054, -0.448);
   kneeGroup.add(latCondyle);
 
   // Central joint core connecting thigh & shin smoothly
-  const jointCoreGeo = new THREE.CylinderGeometry(0.070, 0.066, 0.08, 24);
+  const jointCoreGeo = new THREE.CylinderGeometry(0.072, 0.068, 0.085, 24);
   const jointCore = new THREE.Mesh(jointCoreGeo, skinMaterial);
   jointCore.position.set(0.012, 0, -0.45);
   jointCore.rotation.x = Math.PI / 2;
@@ -842,10 +895,10 @@ function createRealisticKneeJoint(skinMaterial) {
   return kneeGroup;
 }
 
-// 3. Anatomical Shin / Calf (Gastrocnemius, Soleus, Tibial Crest, Achilles, Malleoli)
+// 3. Anatomical Shin / Lower Leg (Gastrocnemius, Soleus, Tibial Crest, Achilles, Malleoli)
 function createRealisticShinMesh(skinMaterial) {
-  const nRings = 36;
-  const nSegs = 32;
+  const nRings = 40;
+  const nSegs = 36;
   const shinLen = 0.45;
 
   const geo = new THREE.BufferGeometry();
@@ -856,36 +909,37 @@ function createRealisticShinMesh(skinMaterial) {
     const u = i / nRings; // 0 at knee (Z = 0 in local shinGroup), 1 at ankle (Z = -shinLen)
     const z = -u * shinLen;
 
-    // Calf muscle belly (gastrocnemius/soleus) prominent at u = 0.18 - 0.45
-    const calfBulge = 0.028 * Math.exp(-Math.pow((u - 0.28) / 0.16, 2));
+    // Calf muscle belly (gastrocnemius & soleus) prominent at u = 0.16 - 0.46
+    const calfBulge = 0.030 * Math.exp(-Math.pow((u - 0.27) / 0.16, 2));
 
-    // Ankle malleoli flare near u = 0.92 - 0.98
-    const malleolusFlare = 0.009 * Math.exp(-Math.pow((u - 0.95) / 0.05, 2));
+    // Ankle malleoli flare near u = 0.91 - 0.99
+    const malleolusFlare = 0.010 * Math.exp(-Math.pow((u - 0.95) / 0.05, 2));
 
-    const rx = 0.060 + calfBulge - 0.025 * u;
-    const ry = 0.056 + 0.55 * calfBulge - 0.024 * u + malleolusFlare;
+    const rx = 0.061 + calfBulge - 0.026 * u;
+    const ry = 0.057 + 0.58 * calfBulge - 0.025 * u + malleolusFlare;
 
-    // Posterior shift (-X) for gastrocnemius muscle belly
-    const cx = -0.016 * (calfBulge / 0.028);
-    const cy = 0.003 * Math.sin(Math.PI * u);
+    // Posterior shift (-X) for gastrocnemius muscle belly volume
+    const cx = -0.018 * (calfBulge / 0.030);
+    const cy = 0.004 * Math.sin(Math.PI * u);
 
     for (let j = 0; j <= nSegs; j++) {
       const theta = (j % nSegs) * (2.0 * Math.PI / nSegs);
       const cosT = Math.cos(theta);
       const sinT = Math.sin(theta);
 
-      // Front (+X): sharp subcutaneous tibial crest
-      // Back (-X): large rounded gastrocnemius muscle belly
-      const postBulge = 1.0 + 0.28 * Math.max(0.0, -cosT) * (calfBulge / 0.028);
-      const antRidge = 1.0 - 0.08 * Math.max(0.0, cosT) * (1.0 - u * 0.4);
-      const achillesNarrow = u > 0.60 ? (1.0 - 0.15 * Math.sin(Math.PI * ((u - 0.60) / 0.40)) * Math.max(0.0, -cosT)) : 1.0;
+      // Front (+X): distinct subcutaneous anterior tibial crest
+      // Back (-X): large rounded gastrocnemius medial and lateral muscle bellies
+      const postBulge = 1.0 + 0.32 * Math.max(0.0, -cosT) * (calfBulge / 0.030);
+      const antRidge = 1.0 - 0.09 * Math.max(0.0, cosT) * (1.0 - u * 0.4);
+      const achillesNarrow = u > 0.58 ? (1.0 - 0.18 * Math.sin(Math.PI * ((u - 0.58) / 0.42)) * Math.max(0.0, -cosT)) : 1.0;
 
+      // Asymmetric malleoli: Medial (+Y) higher & anterior; Lateral (-Y) lower & posterior
       let malleolusMod = 1.0;
       if (u > 0.85) {
-        if (sinT > 0.3) {
-          malleolusMod += 0.20 * Math.exp(-Math.pow((u - 0.93) / 0.05, 2)) * sinT; // Medial malleolus
-        } else if (sinT < -0.3) {
-          malleolusMod += 0.22 * Math.exp(-Math.pow((u - 0.96) / 0.05, 2)) * Math.abs(sinT); // Lateral malleolus
+        if (sinT > 0.25) {
+          malleolusMod += 0.22 * Math.exp(-Math.pow((u - 0.93) / 0.05, 2)) * sinT; // Medial malleolus
+        } else if (sinT < -0.25) {
+          malleolusMod += 0.25 * Math.exp(-Math.pow((u - 0.96) / 0.05, 2)) * Math.abs(sinT); // Lateral malleolus
         }
       }
 
@@ -916,15 +970,16 @@ function createRealisticShinMesh(skinMaterial) {
   return new THREE.Mesh(geo, skinMaterial);
 }
 
-// 4. Anatomical Foot & Wearable Sensor Shoe
+// 4. Anatomical Foot & Wearable Assessment Athletic Sneaker
 function createRealisticFootAndShoe(skinMaterial) {
   const footGroup = new THREE.Group();
 
-  const nx = 24, ny = 16;
+  const nx = 26, ny = 18;
   const footLen = 0.31;
-  const footWidth = 0.115;
+  const footWidth = 0.118;
   const xStart = -0.06;
 
+  // 1. Anatomical Human Foot Mesh
   const footGeo = new THREE.BufferGeometry();
   const footPos = [];
   const footIndices = [];
@@ -932,18 +987,16 @@ function createRealisticFootAndShoe(skinMaterial) {
   for (let i = 0; i < nx; i++) {
     const u = i / (nx - 1);
     const x = xStart + u * footLen;
-
-    const wFactor = 0.68 + 0.34 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.16 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
+    const wFactor = 0.68 + 0.35 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.16 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
     const localW = footWidth * wFactor;
     const archU = Math.exp(-Math.pow((u - 0.42) / 0.18, 2));
 
-    const dorsumZ = 0.082 * (1.0 - 0.68 * Math.pow(u, 1.1));
+    const dorsumZ = 0.084 * (1.0 - 0.68 * Math.pow(u, 1.1));
     const toeSpring = 0.016 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
 
     for (let j = 0; j < ny; j++) {
       const v = j / (ny - 1);
       const y = (v - 0.5) * localW;
-
       const medialArch = archU * Math.max(0.0, v - 0.35) * 0.018;
       const zTop = dorsumZ + toeSpring;
       const zBot = -0.018 + medialArch + toeSpring;
@@ -976,7 +1029,93 @@ function createRealisticFootAndShoe(skinMaterial) {
   footMesh.position.set(0.03, 0.0, -0.485);
   footGroup.add(footMesh);
 
-  // Athletic Shoe Sole & Plantar Sensor Plate
+  // 2. Athletic Sneaker Upper (Dark mesh with sports contour)
+  const upperGeo = new THREE.BufferGeometry();
+  const upPos = [];
+  const upIndices = [];
+
+  for (let i = 0; i < nx; i++) {
+    const u = i / (nx - 1);
+    const x = xStart + u * footLen;
+    const wFactor = 0.72 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.12 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
+    const localW = (footWidth + 0.016) * wFactor;
+    const dorsumZ = 0.088 * (1.0 - 0.66 * Math.pow(u, 1.1));
+    const toeSpring = 0.018 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
+
+    for (let j = 0; j < ny; j++) {
+      const v = j / (ny - 1);
+      const y = (v - 0.5) * localW;
+      const zTop = dorsumZ + toeSpring + 0.003;
+      const zBot = -0.014 + toeSpring;
+      const r = localW / 2.0;
+      const normY = Math.abs(y) / (r + 1e-6);
+      const sideCurve = Math.sqrt(Math.max(0.0, 1.0 - Math.pow(normY, 2)));
+      const z = zBot + (zTop - zBot) * sideCurve;
+      upPos.push(x, y, z);
+    }
+  }
+
+  for (let i = 0; i < nx - 1; i++) {
+    for (let j = 0; j < ny - 1; j++) {
+      const a = i * ny + j;
+      const b = (i + 1) * ny + j;
+      const c = (i + 1) * ny + (j + 1);
+      const d = i * ny + (j + 1);
+      upIndices.push(a, b, d);
+      upIndices.push(b, c, d);
+    }
+  }
+
+  upperGeo.setAttribute("position", new THREE.Float32BufferAttribute(upPos, 3));
+  upperGeo.setIndex(upIndices);
+  upperGeo.computeVertexNormals();
+
+  const upperMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, side: THREE.DoubleSide });
+  const upperMesh = new THREE.Mesh(upperGeo, upperMat);
+  upperMesh.position.set(0.03, 0.0, -0.485);
+  footGroup.add(upperMesh);
+
+  // 3. Athletic Sneaker Midsole (White EVA Cushioning Foam Layer)
+  const midsoleGeo = new THREE.BufferGeometry();
+  const midPos = [];
+  const midIndices = [];
+
+  for (let i = 0; i < nx; i++) {
+    const u = i / (nx - 1);
+    const x = xStart + u * footLen;
+    const wFactor = 0.76 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.10 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
+    const localW = (footWidth + 0.022) * wFactor;
+    const toeSpring = 0.018 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
+
+    for (let j = 0; j < ny; j++) {
+      const v = j / (ny - 1);
+      const y = (v - 0.5) * localW;
+      const zMid = -0.018 + toeSpring;
+      midPos.push(x, y, zMid);
+    }
+  }
+
+  for (let i = 0; i < nx - 1; i++) {
+    for (let j = 0; j < ny - 1; j++) {
+      const a = i * ny + j;
+      const b = (i + 1) * ny + j;
+      const c = (i + 1) * ny + (j + 1);
+      const d = i * ny + (j + 1);
+      midIndices.push(a, b, d);
+      midIndices.push(b, c, d);
+    }
+  }
+
+  midsoleGeo.setAttribute("position", new THREE.Float32BufferAttribute(midPos, 3));
+  midsoleGeo.setIndex(midIndices);
+  midsoleGeo.computeVertexNormals();
+
+  const midsoleMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.60, side: THREE.DoubleSide });
+  const midsoleMesh = new THREE.Mesh(midsoleGeo, midsoleMat);
+  midsoleMesh.position.set(0.03, 0.0, -0.485);
+  footGroup.add(midsoleMesh);
+
+  // 4. Athletic Sneaker Outsole (Dark rubber tread sole)
   const shoeSoleGeo = new THREE.BufferGeometry();
   const solePos = [];
   const soleIndices = [];
@@ -984,14 +1123,14 @@ function createRealisticFootAndShoe(skinMaterial) {
   for (let i = 0; i < nx; i++) {
     const u = i / (nx - 1);
     const x = xStart + u * footLen;
-    const wFactor = 0.72 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.12 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
-    const localW = (footWidth + 0.016) * wFactor;
-    const toeSpring = 0.016 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
+    const wFactor = 0.74 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.12 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
+    const localW = (footWidth + 0.020) * wFactor;
+    const toeSpring = 0.018 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
 
     for (let j = 0; j < ny; j++) {
       const v = j / (ny - 1);
       const y = (v - 0.5) * localW;
-      const zSole = -0.024 + toeSpring;
+      const zSole = -0.026 + toeSpring;
       solePos.push(x, y, zSole);
     }
   }
@@ -1011,20 +1150,190 @@ function createRealisticFootAndShoe(skinMaterial) {
   shoeSoleGeo.setIndex(soleIndices);
   shoeSoleGeo.computeVertexNormals();
 
-  const soleMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, side: THREE.DoubleSide });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85, side: THREE.DoubleSide });
   const soleMesh = new THREE.Mesh(shoeSoleGeo, soleMat);
   soleMesh.position.set(0.03, 0.0, -0.485);
   footGroup.add(soleMesh);
 
-  // Heel / Collar Wrap
-  const collarGeo = new THREE.CylinderGeometry(0.048, 0.052, 0.045, 24, 1, true, -Math.PI / 2, Math.PI);
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75, side: THREE.DoubleSide });
+  // 5. Padded Heel Counter & Instep Collar Wrap
+  const collarGeo = new THREE.CylinderGeometry(0.052, 0.056, 0.052, 24, 1, true, -Math.PI / 2, Math.PI);
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.70, side: THREE.DoubleSide });
   const collarMesh = new THREE.Mesh(collarGeo, collarMat);
   collarMesh.position.set(0.015, 0.0, -0.470);
   collarMesh.rotation.y = Math.PI / 2;
   footGroup.add(collarMesh);
 
+  // 6. Rear Ankle Cable Connector Clip (connecting to spine harness)
+  const clipGeo = new THREE.BoxGeometry(0.016, 0.012, 0.018);
+  const clipMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.40 });
+  const clipMesh = new THREE.Mesh(clipGeo, clipMat);
+  clipMesh.position.set(-0.036, 0.0, -0.468);
+  footGroup.add(clipMesh);
+
   return footGroup;
+}
+
+// 5. Thin Flush Plantar FSR Sensor Pad (No Spheres, Embedded Thin Sensor Disc)
+function createFSRPad(pos) {
+  const padGroup = new THREE.Group();
+
+  // Outer flex-PCB copper/gold perimeter ring
+  const ringGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.0015, 24);
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.30 });
+  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+  ringMesh.rotation.x = Math.PI / 2;
+  padGroup.add(ringMesh);
+
+  // Inner piezoresistive sensing disk (Vibrant Red)
+  const discGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.0018, 24);
+  const discMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+  const discMesh = new THREE.Mesh(discGeo, discMat);
+  discMesh.rotation.x = Math.PI / 2;
+  padGroup.add(discMesh);
+
+  padGroup.position.copy(pos);
+  return padGroup;
+}
+
+// 6. Realistic Wearable IMU Module (Compact Black Enclosure + LED + Mounting Base)
+function createWearableIMUModule() {
+  const imuGroup = new THREE.Group();
+
+  // Mounting bracket / baseplate (slips onto strap)
+  const baseGeo = new THREE.BoxGeometry(0.040, 0.004, 0.036);
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  baseMesh.position.set(0, 0.002, 0);
+  imuGroup.add(baseMesh);
+
+  // Main electronics enclosure
+  const encGeo = new THREE.BoxGeometry(0.034, 0.011, 0.030);
+  const encMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.40, metalness: 0.20 });
+  const encMesh = new THREE.Mesh(encGeo, encMat);
+  encMesh.position.set(0, 0.009, 0);
+  imuGroup.add(encMesh);
+
+  // Central recessed sensor dial / badge
+  const badgeGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.002, 20);
+  const badgeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.60 });
+  const badgeMesh = new THREE.Mesh(badgeGeo, badgeMat);
+  badgeMesh.position.set(0, 0.015, 0);
+  imuGroup.add(badgeMesh);
+
+  // Active status indicator LED
+  const ledGeo = new THREE.BoxGeometry(0.004, 0.002, 0.004);
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+  const ledMesh = new THREE.Mesh(ledGeo, ledMat);
+  ledMesh.position.set(0.010, 0.0155, 0.008);
+  imuGroup.add(ledMesh);
+
+  return imuGroup;
+}
+
+// 7. Realistic Thin Piezo Acoustic Disc (Brass base disc + ceramic center + lead wire)
+function createPiezoDisc(pos, thetaRad) {
+  const piezoGroup = new THREE.Group();
+
+  // Metallic brass base disc
+  const brassGeo = new THREE.CylinderGeometry(0.010, 0.010, 0.0016, 24);
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+  const brassMesh = new THREE.Mesh(brassGeo, brassMat);
+  brassMesh.position.set(0, 0.0008, 0);
+  piezoGroup.add(brassMesh);
+
+  // Ceramic piezoelectric sensing center
+  const cerGeo = new THREE.CylinderGeometry(0.0068, 0.0068, 0.0020, 24);
+  const cerMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 });
+  const cerMesh = new THREE.Mesh(cerGeo, cerMat);
+  cerMesh.position.set(0, 0.0016, 0);
+  piezoGroup.add(cerMesh);
+
+  // Tiny wire lead terminal
+  const termGeo = new THREE.BoxGeometry(0.003, 0.002, 0.004);
+  const termMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
+  const termMesh = new THREE.Mesh(termGeo, termMat);
+  termMesh.position.set(0.008, 0.0018, 0);
+  piezoGroup.add(termMesh);
+
+  piezoGroup.position.copy(pos);
+  piezoGroup.rotation.z = thetaRad - Math.PI / 2.0;
+  return piezoGroup;
+}
+
+// 8. MLX90614 Infrared Thermal Sensor Module (Rectangular black enclosure + central optical IR lens)
+function createMLX90614Module(pos, thetaRad) {
+  const thermGroup = new THREE.Group();
+
+  // Rectangular housing
+  const boxGeo = new THREE.BoxGeometry(0.022, 0.010, 0.018);
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.45, metalness: 0.20 });
+  const boxMesh = new THREE.Mesh(boxGeo, boxMat);
+  boxMesh.position.set(0, 0.005, 0);
+  thermGroup.add(boxMesh);
+
+  // Side mounting tabs
+  const tabGeo = new THREE.BoxGeometry(0.028, 0.003, 0.012);
+  const tabMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.70 });
+  const tabMesh = new THREE.Mesh(tabGeo, tabMat);
+  tabMesh.position.set(0, 0.0015, 0);
+  thermGroup.add(tabMesh);
+
+  // Central circular optical IR lens aperture
+  const bezelGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.003, 20);
+  const bezelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.80, roughness: 0.30 });
+  const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
+  bezelMesh.position.set(0, 0.011, 0);
+  thermGroup.add(bezelMesh);
+
+  const lensGeo = new THREE.CylinderGeometry(0.0035, 0.0035, 0.0035, 16);
+  const lensMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, metalness: 0.50, roughness: 0.20 });
+  const lensMesh = new THREE.Mesh(lensGeo, lensMat);
+  lensMesh.position.set(0, 0.0115, 0);
+  thermGroup.add(lensMesh);
+
+  thermGroup.position.copy(pos);
+  thermGroup.rotation.z = thetaRad - Math.PI / 2.0;
+  return thermGroup;
+}
+
+// 9. AS5600 Magnetic Rotary Goniometer Dial Module (Anterior Knee Center)
+function createAS5600GoniometerDial(pos) {
+  const gonioGroup = new THREE.Group();
+
+  // Circular main sensor housing
+  const hubGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.010, 32);
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.40, metalness: 0.25 });
+  const hubMesh = new THREE.Mesh(hubGeo, hubMat);
+  hubMesh.rotation.z = Math.PI / 2;
+  gonioGroup.add(hubMesh);
+
+  // Printed dial face with tick marks
+  const dialGeo = new THREE.CircleGeometry(0.024, 32);
+  const dialTex = createGoniometerDialTexture();
+  const dialMat = new THREE.MeshBasicMaterial({ map: dialTex, side: THREE.DoubleSide });
+  const dialMesh = new THREE.Mesh(dialGeo, dialMat);
+  dialMesh.position.set(0.0055, 0, 0);
+  dialMesh.rotation.y = Math.PI / 2;
+  gonioGroup.add(dialMesh);
+
+  // Central knob
+  const knobGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.004, 20);
+  const knobMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.70, roughness: 0.30 });
+  const knobMesh = new THREE.Mesh(knobGeo, knobMat);
+  knobMesh.position.set(0.007, 0, 0);
+  knobMesh.rotation.z = Math.PI / 2;
+  gonioGroup.add(knobMesh);
+
+  gonioGroup.position.copy(pos);
+  return gonioGroup;
+}
+
+// 10. Flexible Sensor Wire Route
+function createSensorWireMesh(points) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, 20, 0.0016, 8, false);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+  return new THREE.Mesh(geo, mat);
 }
 
 function init3DScene() {
@@ -1035,8 +1344,9 @@ function init3DScene() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf8fafc);
 
-  camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 20.0);
-  camera.position.set(1.5, -1.5, 0.5);
+  // Camera perfectly framing entire lower limb and wearable hardware
+  camera = new THREE.PerspectiveCamera(36, width / height, 0.05, 20.0);
+  camera.position.set(1.24, -1.24, -0.22);
   camera.up.set(0, 0, 1);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1045,19 +1355,19 @@ function init3DScene() {
   container.appendChild(renderer.domElement);
 
   controls = new THREE.OrbitControls(camera, renderer.domElement);
-  controls.target.set(0.1, -0.05, -0.45);
+  controls.target.set(0.06, -0.02, -0.42);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
   // Natural Medical Studio Lighting
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.82);
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.88);
   scene.add(ambientLight);
 
-  const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.65);
+  const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.70);
   dirLight1.position.set(3.5, -2.5, 4.0);
   scene.add(dirLight1);
 
-  const dirLight2 = new THREE.DirectionalLight(0xfff5ea, 0.40);
+  const dirLight2 = new THREE.DirectionalLight(0xfff5ea, 0.45);
   dirLight2.position.set(-3.0, 2.0, -2.0);
   scene.add(dirLight2);
 
@@ -1075,102 +1385,124 @@ function init3DScene() {
     side: THREE.DoubleSide
   });
 
-  // --------------------------------------------------------------------------
-  // FIXED SEGMENTS (REALISTIC THIGH, KNEE REGION, THIGH STRAP, THIGH IMU, KNEE SLEEVE, SENSORS)
-  // --------------------------------------------------------------------------
-  // 1. Realistic Human Thigh
-  const thigh = createRealisticThighMesh(skinMaterial);
-  scene.add(thigh);
+  // ==========================================================================
+  // HIERARCHY 1: THIGH (FIXED)
+  //   THIGH
+  //    ├── THIGH STRAP
+  //    │    └── THIGH IMU (Front Center)
+  //    └── THIGH VERTICAL SPINE HARNESS
+  // ==========================================================================
+  const thighGroup = new THREE.Group();
+  scene.add(thighGroup);
 
-  // 2. Realistic Knee Joint & Patella
-  const kneeJoint = createRealisticKneeJoint(skinMaterial);
-  scene.add(kneeJoint);
+  // 1. Organic Human Thigh Mesh
+  const thighMesh = createRealisticThighMesh(skinMaterial);
+  thighGroup.add(thighMesh);
 
-  // 3. Thigh Sensor Strap
-  const thighStrapGeo = new THREE.CylinderGeometry(0.086, 0.084, 0.048, 32);
-  const thighStrapMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.80 });
+  // 2. Thigh Wearable Strap (Snugly wrapping the mid-thigh at Z = -0.22)
+  const thighStrapGeo = new THREE.CylinderGeometry(0.088, 0.086, 0.042, 32);
+  const thighStrapMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.80 });
   const thighStrap = new THREE.Mesh(thighStrapGeo, thighStrapMat);
-  thighStrap.position.set(0.008, 0, -0.22);
+  thighStrap.position.set(0.010, 0.0, -0.22);
   thighStrap.rotation.x = Math.PI / 2;
-  scene.add(thighStrap);
+  thighGroup.add(thighStrap);
 
-  // 4. Thigh IMU
-  const thighImuGeo = new THREE.BoxGeometry(0.052, 0.034, 0.024);
-  const thighImuMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.50 });
-  const thighImu = new THREE.Mesh(thighImuGeo, thighImuMat);
-  thighImu.position.set(0.065, -0.060, -0.22);
-  thighImu.rotation.z = -0.45;
-  scene.add(thighImu);
+  // 3. Thigh IMU Module (Mounted directly ON the front of the strap)
+  const thighIMUPos = new THREE.Vector3(0.096, 0.0, -0.22);
+  const thighImuModule = createWearableIMUModule();
+  thighImuModule.position.copy(thighIMUPos);
+  thighImuModule.rotation.z = -Math.PI / 2.0;
+  thighGroup.add(thighImuModule);
+
+  // 4. Vertical Spine Harness (Thigh strap -> Knee sleeve)
+  const thighSpineGeo = new THREE.BoxGeometry(0.014, 0.003, 0.16);
+  const spineMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+  const thighSpine = new THREE.Mesh(thighSpineGeo, spineMat);
+  thighSpine.position.set(0.088, 0.0, -0.30);
+  thighGroup.add(thighSpine);
+
   const thighImuLbl = createTextSprite("THIGH IMU", 22, "#0f172a");
-  thighImuLbl.position.set(0.12, -0.060, -0.22);
-  scene.add(thighImuLbl);
+  thighImuLbl.position.set(thighIMUPos.x + 0.08, thighIMUPos.y, -0.22);
+  thighGroup.add(thighImuLbl);
 
-  // 5. Anatomical Knee Sleeve (wrapped around joint with patellar cutout)
-  const kneeSleeveGeo = new THREE.CylinderGeometry(0.098, 0.092, 0.18, 32, 1, true);
+  // ==========================================================================
+  // HIERARCHY 2: KNEE (AT ROTATION PIVOT [0, 0, -0.45])
+  //   KNEE
+  //    └── KNEE SLEEVE
+  //         ├── AS5600 GONIOMETER DIAL (Patella Center)
+  //         ├── AS5600 LATERAL ROTARY HUB (Lateral Axis)
+  //         ├── PIEZO 1 (Medial)
+  //         ├── PIEZO 2 (Lateral)
+  //         └── MLX90614 (Thermal Module)
+  // ==========================================================================
+  const kneeGroup = new THREE.Group();
+  kneeGroup.position.set(0, 0, -0.45);
+  scene.add(kneeGroup);
+
+  // 1. Organic Knee Joint Mesh (Patella + Condyles + Core)
+  const kneeJointMesh = createRealisticKneeJoint(skinMaterial);
+  kneeJointMesh.position.set(0, 0, 0.45);
+  kneeGroup.add(kneeJointMesh);
+
+  // 2. Wearable Neoprene Compression Knee Sleeve
+  const kneeSleeveGroup = new THREE.Group();
+  kneeGroup.add(kneeSleeveGroup);
+
+  const kneeSleeveGeo = new THREE.CylinderGeometry(0.092, 0.086, 0.18, 32, 1, true);
   const kneeSleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x2b3748,
+    color: 0x1e293b,
     roughness: 0.70,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.92,
     side: THREE.DoubleSide
   });
-  const kneeSleeve = new THREE.Mesh(kneeSleeveGeo, kneeSleeveMat);
-  kneeSleeve.position.set(0.012, 0, -0.45);
-  kneeSleeve.rotation.x = Math.PI / 2;
-  scene.add(kneeSleeve);
+  const kneeSleeveMesh = new THREE.Mesh(kneeSleeveGeo, kneeSleeveMat);
+  kneeSleeveMesh.position.set(0.012, 0, 0.0);
+  kneeSleeveMesh.rotation.x = Math.PI / 2;
+  kneeSleeveGroup.add(kneeSleeveMesh);
 
-  // 6. Knee Joint Axis Marker
-  const kneeAxisGeo = new THREE.SphereGeometry(0.015, 16, 16);
-  const kneeAxisMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.40 });
-  const kneeAxis = new THREE.Mesh(kneeAxisGeo, kneeAxisMat);
-  kneeAxis.position.set(0, -0.105, -0.45);
-  scene.add(kneeAxis);
+  // Reinforced Sleeve Cuffs & Patellar Donut Ring
+  const cuffGeoTop = new THREE.TorusGeometry(0.092, 0.0035, 12, 32);
+  const cuffGeoBot = new THREE.TorusGeometry(0.086, 0.0035, 12, 32);
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.80 });
 
-  // 7. Piezo 1 & 2 Acoustic Transducers
-  const piezoGeo = new THREE.SphereGeometry(0.012, 16, 16);
-  const piezoMat = new THREE.MeshStandardMaterial({ color: 0xff8c00, roughness: 0.45 });
+  const cuffTop = new THREE.Mesh(cuffGeoTop, cuffMat);
+  cuffTop.position.set(0.012, 0, 0.090);
+  kneeSleeveGroup.add(cuffTop);
 
-  const p1 = new THREE.Mesh(piezoGeo, piezoMat);
-  p1.position.set(0.055, 0.082, -0.415);
-  scene.add(p1);
-  const p1Lbl = createTextSprite("PIEZO 1", 20, "#c2410c");
-  p1Lbl.position.set(0.095, 0.082, -0.415);
-  scene.add(p1Lbl);
+  const cuffBot = new THREE.Mesh(cuffGeoBot, cuffMat);
+  cuffBot.position.set(0.012, 0, -0.090);
+  kneeSleeveGroup.add(cuffBot);
 
-  const p2 = new THREE.Mesh(piezoGeo, piezoMat);
-  p2.position.set(-0.025, -0.090, -0.485);
-  scene.add(p2);
-  const p2Lbl = createTextSprite("PIEZO 2", 20, "#c2410c");
-  p2Lbl.position.set(-0.065, -0.090, -0.485);
-  scene.add(p2Lbl);
+  // 3. AS5600 Goniometer Dial Module (Front Center over Patella)
+  const as5600Dial = createAS5600GoniometerDial(new THREE.Vector3(0.094, 0.0, 0.0));
+  kneeSleeveGroup.add(as5600Dial);
 
-  // 8. MLX90614 Thermal Sensor
-  const thermGeo = new THREE.SphereGeometry(0.013, 16, 16);
-  const thermMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.40 });
-  const therm = new THREE.Mesh(thermGeo, thermMat);
-  therm.position.set(0.075, -0.025, -0.435);
-  scene.add(therm);
-  const thermLbl = createTextSprite("MLX90614", 20, "#b91c1c");
-  thermLbl.position.set(0.125, -0.025, -0.435);
-  scene.add(thermLbl);
+  const gonioLbl = createTextSprite("AS5600 GONIOMETER", 22, "#0284c7");
+  gonioLbl.position.set(0.18, 0.0, -0.45);
+  scene.add(gonioLbl);
 
-  // 9. AS5600 Goniometer Axis & Fixed Upper Arm
-  const gonioPivotPos = new THREE.Vector3(0.0, -0.125, -0.45);
-  const gonioPivotMesh = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 16), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 }));
-  gonioPivotMesh.position.copy(gonioPivotPos);
-  scene.add(gonioPivotMesh);
+  // Lateral Rotary Joint Linkage (for mechanical goniometer tracking)
+  const gonioPivotPosLocal = new THREE.Vector3(0.0, -0.090, 0.0);
+  const gonioHubGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.008, 24);
+  const gonioHubMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.70, roughness: 0.30 });
+  const gonioHubMesh = new THREE.Mesh(gonioHubGeo, gonioHubMat);
+  gonioHubMesh.position.copy(gonioPivotPosLocal);
+  gonioHubMesh.rotation.x = Math.PI / 2;
+  kneeSleeveGroup.add(gonioHubMesh);
 
+  const gonioPivotPosWorld = new THREE.Vector3(0.0, -0.092, -0.45);
   const upperArmGeo = new THREE.BufferGeometry().setFromPoints([
-    gonioPivotPos,
-    new THREE.Vector3(gonioPivotPos.x, gonioPivotPos.y, gonioPivotPos.z + 0.16)
+    gonioPivotPosWorld,
+    new THREE.Vector3(gonioPivotPosWorld.x, gonioPivotPosWorld.y, gonioPivotPosWorld.z + 0.16)
   ]);
   const gonioMat = new THREE.LineBasicMaterial({ color: 0x0f172a, linewidth: 4 });
   const upperArm = new THREE.Line(upperArmGeo, gonioMat);
   scene.add(upperArm);
 
   const lowerArmGeo = new THREE.BufferGeometry().setFromPoints([
-    gonioPivotPos,
-    new THREE.Vector3(gonioPivotPos.x + 0.16 * Math.sin(0.35), gonioPivotPos.y, gonioPivotPos.z - 0.16 * Math.cos(0.35))
+    gonioPivotPosWorld,
+    new THREE.Vector3(gonioPivotPosWorld.x + 0.16 * Math.sin(0.35), gonioPivotPosWorld.y, gonioPivotPosWorld.z - 0.16 * Math.cos(0.35))
   ]);
   gonioLowerArm = new THREE.Line(lowerArmGeo, gonioMat);
   scene.add(gonioLowerArm);
@@ -1179,85 +1511,124 @@ function init3DScene() {
   gonioArcLine = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0x0284c7, linewidth: 3 }));
   scene.add(gonioArcLine);
 
-  const gonioLbl = createTextSprite("GONIOMETER", 22, "#0284c7");
-  gonioLbl.position.set(gonioPivotPos.x + 0.06, gonioPivotPos.y, gonioPivotPos.z + 0.08);
-  scene.add(gonioLbl);
+  // 4. Piezo 1 & Piezo 2 Acoustic Transducers (Symmetrically flanking lower patella)
+  // Piezo 1 (Medial)
+  const p1Theta = 0.55; // medial-anterior
+  const p1Pos = new THREE.Vector3(0.082, 0.046, -0.028);
+  const p1 = createPiezoDisc(p1Pos, p1Theta);
+  kneeSleeveGroup.add(p1);
 
-  const thighLbl = createTextSprite("THIGH", 24, "#334155");
-  thighLbl.position.set(0, 0, 0.04);
-  scene.add(thighLbl);
+  const p1Lbl = createTextSprite("PIEZO 1 (MEDIAL)", 20, "#c2410c");
+  p1Lbl.position.set(0.14, 0.12, -0.48);
+  scene.add(p1Lbl);
 
-  const sleeveLbl = createTextSprite("KNEE SLEEVE", 22, "#334155");
-  sleeveLbl.position.set(0.12, 0.01, -0.43);
-  scene.add(sleeveLbl);
+  // Piezo 2 (Lateral)
+  const p2Theta = -0.55; // lateral-anterior
+  const p2Pos = new THREE.Vector3(0.082, -0.046, -0.028);
+  const p2 = createPiezoDisc(p2Pos, p2Theta);
+  kneeSleeveGroup.add(p2);
 
-  // --------------------------------------------------------------------------
-  // ROTATING SHIN JOINT GROUP (PIVOT AT KNEE: [0, 0, -0.45])
-  // --------------------------------------------------------------------------
+  const p2Lbl = createTextSprite("PIEZO 2 (LATERAL)", 20, "#c2410c");
+  p2Lbl.position.set(0.14, -0.12, -0.48);
+  scene.add(p2Lbl);
+
+  // 5. MLX90614 Infrared Thermal Module (Directly below AS5600 on anterior knee sleeve)
+  const thermPos = new THREE.Vector3(0.088, 0.0, -0.060);
+  const therm = createMLX90614Module(thermPos, 0.0);
+  kneeSleeveGroup.add(therm);
+
+  const thermLbl = createTextSprite("MLX90614 (THERMAL)", 20, "#b91c1c");
+  thermLbl.position.set(0.18, 0.0, -0.53);
+  scene.add(thermLbl);
+
+  // Flexible Cable Harness connecting Piezo 1 & 2 to central hub
+  const wire1 = createSensorWireMesh([
+    p1Pos,
+    new THREE.Vector3(0.088, 0.020, -0.015),
+    new THREE.Vector3(0.094, 0.0, 0.0)
+  ]);
+  kneeSleeveGroup.add(wire1);
+
+  const wire2 = createSensorWireMesh([
+    p2Pos,
+    new THREE.Vector3(0.088, -0.020, -0.015),
+    new THREE.Vector3(0.094, 0.0, 0.0)
+  ]);
+  kneeSleeveGroup.add(wire2);
+
+  // ==========================================================================
+  // HIERARCHY 3: SHIN (ROTATES AROUND KNEE PIVOT [0, 0, -0.45])
+  //   SHIN
+  //    ├── SHIN MESH (Calf & Shin Bone)
+  //    ├── SHIN STRAP
+  //    │    └── SHIN IMU (Front Center)
+  //    ├── SHIN HARNESS SPINES
+  //    └── FOOT
+  //         └── ATHLETIC ASSESSMENT SNEAKER
+  //              ├── FSR 1 (Heel)
+  //              ├── FSR 2 (Medial midfoot)
+  //              ├── FSR 3 (Lateral midfoot)
+  //              ├── FSR 4 (Forefoot)
+  //              └── FSR 5 (Toe)
+  // ==========================================================================
   shinGroup = new THREE.Group();
   shinGroup.position.set(0, 0, -0.45);
   scene.add(shinGroup);
 
-  // 1. Realistic Human Shin / Calf Mesh
+  // 1. Organic Human Shin / Calf Mesh
   const shinMesh = createRealisticShinMesh(skinMaterial);
   shinGroup.add(shinMesh);
 
-  // 2. Shin Sensor Strap
-  const shinStrapGeo = new THREE.CylinderGeometry(0.068, 0.062, 0.045, 32);
-  const shinStrapMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.80 });
+  // 2. Shin Wearable Strap (Snugly wrapping the calf at Z = -0.20 in shinGroup)
+  const shinStrapGeo = new THREE.CylinderGeometry(0.068, 0.064, 0.042, 32);
+  const shinStrapMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.80 });
   const shinStrap = new THREE.Mesh(shinStrapGeo, shinStrapMat);
-  shinStrap.position.set(-0.005, 0, -0.22);
+  shinStrap.position.set(-0.005, 0.0, -0.20);
   shinStrap.rotation.x = Math.PI / 2;
   shinGroup.add(shinStrap);
 
-  // 3. Shin IMU
-  const shinImu = new THREE.Mesh(
-    new THREE.BoxGeometry(0.052, 0.034, 0.024),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.50 })
-  );
-  shinImu.position.set(0.052, -0.048, -0.22);
-  shinImu.rotation.z = -0.40;
-  shinGroup.add(shinImu);
+  // 3. Shin IMU Module (Mounted on front center of shin strap)
+  const shinIMUPos = new THREE.Vector3(0.063, 0.0, -0.20);
+  const shinImuModule = createWearableIMUModule();
+  shinImuModule.position.copy(shinIMUPos);
+  shinImuModule.rotation.z = -Math.PI / 2.0;
+  shinGroup.add(shinImuModule);
+
+  // 4. Vertical Harness Spine (Knee sleeve -> Shin strap -> Shoe)
+  const kneeToShinSpineGeo = new THREE.BoxGeometry(0.014, 0.003, 0.11);
+  const kneeToShinSpine = new THREE.Mesh(kneeToShinSpineGeo, spineMat);
+  kneeToShinSpine.position.set(0.066, 0.0, -0.14);
+  shinGroup.add(kneeToShinSpine);
+
+  const shinToShoeSpineGeo = new THREE.BoxGeometry(0.014, 0.003, 0.22);
+  const shinToShoeSpine = new THREE.Mesh(shinToShoeSpineGeo, spineMat);
+  shinToShoeSpine.position.set(0.045, 0.0, -0.32);
+  shinGroup.add(shinToShoeSpine);
+
   const shinImuLbl = createTextSprite("SHIN IMU", 22, "#0f172a");
-  shinImuLbl.position.set(0.105, -0.048, -0.22);
+  shinImuLbl.position.set(shinIMUPos.x + 0.08, shinIMUPos.y, -0.20);
   shinGroup.add(shinImuLbl);
 
-  const ankleLbl = createTextSprite("ANKLE", 22, "#334155");
-  ankleLbl.position.set(0.06, 0.0, -0.43);
-  shinGroup.add(ankleLbl);
+  // 5. Human Foot & Wearable Athletic Assessment Shoe Group
+  const footAndShoeGroup = createRealisticFootAndShoe(skinMaterial);
+  shinGroup.add(footAndShoeGroup);
 
-  // 4. Realistic Human Foot & Ergonomic Sensor Shoe
-  const footAndShoe = createRealisticFootAndShoe(skinMaterial);
-  shinGroup.add(footAndShoe);
-
-  const shoeLbl = createTextSprite("SHOE", 22, "#334155");
-  shoeLbl.position.set(0.18, 0.0, -0.54);
-  shinGroup.add(shoeLbl);
-
-  // --------------------------------------------------------------------------
-  // EXACTLY 5 PLANTAR FSR SENSORS (ON BOTTOM SURFACE OF SHOE SOLE)
-  // --------------------------------------------------------------------------
-  const fsrMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.40 });
-  const fsrGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.005, 18);
-
-  // Plantar sole distribution (Heel, Medial Midfoot, Lateral Midfoot, Forefoot, Toe)
+  // 6. Exactly 5 Plantar FSR Sensor Pads (Embedded Flush on the Shoe Outsole)
   const plantarFSRs = [
-    { label: "FSR 1", pos: new THREE.Vector3(0.045, 0.000, -0.512) },
-    { label: "FSR 2", pos: new THREE.Vector3(0.125, 0.038, -0.512) },
-    { label: "FSR 3", pos: new THREE.Vector3(0.125, -0.038, -0.512) },
-    { label: "FSR 4", pos: new THREE.Vector3(0.210, 0.025, -0.506) },
-    { label: "FSR 5", pos: new THREE.Vector3(0.275, 0.000, -0.496) }
+    { label: "FSR 1 (Heel)", pos: new THREE.Vector3(0.045, 0.000, -0.512) },
+    { label: "FSR 2 (Medial)", pos: new THREE.Vector3(0.125, 0.036, -0.512) },
+    { label: "FSR 3 (Lateral)", pos: new THREE.Vector3(0.125, -0.036, -0.512) },
+    { label: "FSR 4 (Forefoot)", pos: new THREE.Vector3(0.210, 0.022, -0.506) },
+    { label: "FSR 5 (Toe)", pos: new THREE.Vector3(0.275, 0.000, -0.496) }
   ];
 
   plantarFSRs.forEach(f => {
-    const fsrMesh = new THREE.Mesh(fsrGeo, fsrMat);
-    fsrMesh.rotation.x = Math.PI / 2;
-    fsrMesh.position.copy(f.pos);
-    shinGroup.add(fsrMesh);
+    const fsrPad = createFSRPad(f.pos);
+    footAndShoeGroup.add(fsrPad);
 
     const fLbl = createTextSprite(f.label, 18, "#dc2626");
     fLbl.position.set(f.pos.x, f.pos.y, f.pos.z - 0.024);
-    shinGroup.add(fLbl);
+    footAndShoeGroup.add(fLbl);
   });
 
   // Apply Initial Reference Angle: 20°
@@ -1274,28 +1645,24 @@ function applyKneeAngle(angle_deg) {
   const rad = (angle_deg * Math.PI) / 180.0;
 
   // 1. Pure 2D Sagittal-plane circular arc rotation around Knee Joint (Y-axis)
-  // Negative Y-rotation in Three.js swings the lower leg forward (+X) around (0,0,-THIGH_LEN)
-  // At angle = 0°, leg is vertically straight down.
-  // At angle = 20°, leg is flexed forward in default resting posture.
-  // At angle = 60°, leg is flexed further forward in smooth arc.
   if (shinGroup) {
     shinGroup.rotation.y = -rad;
   }
 
   // 2. Goniometer Lower Arm (follows same forward rotational arc)
   if (gonioLowerArm) {
-    const gonioPivotPos = new THREE.Vector3(0.0, -0.135, -THIGH_LEN);
+    const gonioPivotPosWorld = new THREE.Vector3(0.0, -0.092, -0.45);
     const endPos = new THREE.Vector3(
-      gonioPivotPos.x + 0.16 * Math.sin(rad),
-      gonioPivotPos.y,
-      gonioPivotPos.z - 0.16 * Math.cos(rad)
+      gonioPivotPosWorld.x + 0.16 * Math.sin(rad),
+      gonioPivotPosWorld.y,
+      gonioPivotPosWorld.z - 0.16 * Math.cos(rad)
     );
-    gonioLowerArm.geometry.setFromPoints([gonioPivotPos, endPos]);
+    gonioLowerArm.geometry.setFromPoints([gonioPivotPosWorld, endPos]);
   }
 
   // 3. Goniometer Angle Arc (arc in XZ plane from -PI/2 to -PI/2 + rad)
   if (gonioArcLine) {
-    const gonioPivotPos = new THREE.Vector3(0.0, -0.135, -THIGH_LEN);
+    const gonioPivotPosWorld = new THREE.Vector3(0.0, -0.092, -0.45);
     const arcPoints = [];
     const nSteps = 24;
     const arcRadius = 0.075;
@@ -1303,9 +1670,9 @@ function applyKneeAngle(angle_deg) {
       let t = i / nSteps;
       let a = -Math.PI / 2.0 + t * rad;
       arcPoints.push(new THREE.Vector3(
-        gonioPivotPos.x + arcRadius * Math.cos(a),
-        gonioPivotPos.y - 0.005,
-        gonioPivotPos.z + arcRadius * Math.sin(a)
+        gonioPivotPosWorld.x + arcRadius * Math.cos(a),
+        gonioPivotPosWorld.y - 0.005,
+        gonioPivotPosWorld.z + arcRadius * Math.sin(a)
       ));
     }
     gonioArcLine.geometry.setFromPoints(arcPoints);
