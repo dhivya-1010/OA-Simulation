@@ -505,7 +505,117 @@ def calculate_fsr_values(angle_deg):
 
 
 # ============================================================
-# IMU + FSR DATA PANEL
+# VIRTUAL ACOUSTIC + THERMAL SENSOR VALUES
+# ============================================================
+
+def calculate_extra_sensor_values(angle_deg):
+
+    angle = np.radians(angle_deg)
+
+    # These are synthetic values for simulation/demo only.
+    # They are NOT calibrated clinical measurements.
+
+    # Piezo acoustic sensors
+    piezo1 = 0.35 + 0.15 * abs(np.sin(angle))
+    piezo2 = 0.28 + 0.12 * abs(np.cos(angle))
+
+    # MLX90614 simulated skin/joint temperature
+    temperature = 34.5 + 0.8 * abs(np.sin(angle))
+
+    return {
+        "piezo1": piezo1,
+        "piezo2": piezo2,
+        "temperature": temperature
+    }
+
+
+# ============================================================
+# DRAW SMALL SENSOR MARKER
+# ============================================================
+
+def draw_sensor_marker(
+    ax,
+    center,
+    label,
+    color="black",
+    marker_size=100
+):
+
+    center = np.array(center)
+
+    ax.scatter(
+        center[0],
+        center[1],
+        center[2],
+        s=marker_size,
+        color=color,
+        edgecolor="black",
+        linewidth=1.2,
+        zorder=25
+    )
+
+    ax.text(
+        center[0] + 0.025,
+        center[1],
+        center[2] + 0.025,
+        label,
+        fontsize=7,
+        fontweight="bold"
+    )
+
+
+# ============================================================
+# DRAW PIEZO + THERMAL SENSORS
+# ============================================================
+
+def draw_extra_sensors(ax, knee, ankle_point):
+
+    # Two acoustic sensors around the knee sleeve
+    piezo1_position = knee + np.array([
+        0.075,
+        -0.125,
+        0.055
+    ])
+
+    piezo2_position = knee + np.array([
+        -0.075,
+        -0.125,
+        -0.055
+    ])
+
+    # MLX90614 near the knee
+    thermal_position = knee + np.array([
+        0.0,
+        -0.145,
+        0.075
+    ])
+
+    draw_sensor_marker(
+        ax,
+        piezo1_position,
+        "PIEZO 1",
+        color="darkorange",
+        marker_size=95
+    )
+
+    draw_sensor_marker(
+        ax,
+        piezo2_position,
+        "PIEZO 2",
+        color="darkorange",
+        marker_size=95
+    )
+
+    draw_sensor_marker(
+        ax,
+        thermal_position,
+        "MLX90614",
+        color="crimson",
+        marker_size=95
+    )
+
+# ============================================================
+# COMPLETE VIRTUAL SENSOR DATA PANEL
 # ============================================================
 
 def draw_sensor_panel(fig, angle_deg):
@@ -517,38 +627,56 @@ def draw_sensor_panel(fig, angle_deg):
 
     fsr = calculate_fsr_values(angle_deg)
 
+    extra = calculate_extra_sensor_values(angle_deg)
+
+    piezo1 = extra["piezo1"]
+    piezo2 = extra["piezo2"]
+    temperature = extra["temperature"]
+
     text = (
-        "VIRTUAL SENSOR DATA\n\n"
+        "OSTEOSENSE - VIRTUAL SENSOR DATA\n\n"
+
+        "AS5600 / GONIOMETER\n"
+        f"  Knee Angle : {angle_deg:6.1f} deg\n\n"
 
         "THIGH IMU\n"
-        f"  Acc  X : {thigh[0]:6.2f} m/s²\n"
-        f"  Acc  Y : {thigh[1]:6.2f} m/s²\n"
-        f"  Acc  Z : {thigh[2]:6.2f} m/s²\n"
-        f"  Gyro X : {thigh[3]:6.2f} °/s\n"
-        f"  Gyro Y : {thigh[4]:6.2f} °/s\n"
-        f"  Gyro Z : {thigh[5]:6.2f} °/s\n\n"
+        f"  Acc  X : {thigh[0]:6.2f} m/s2\n"
+        f"  Acc  Y : {thigh[1]:6.2f} m/s2\n"
+        f"  Acc  Z : {thigh[2]:6.2f} m/s2\n"
+        f"  Gyro X : {thigh[3]:6.2f} deg/s\n"
+        f"  Gyro Y : {thigh[4]:6.2f} deg/s\n"
+        f"  Gyro Z : {thigh[5]:6.2f} deg/s\n\n"
 
         "SHIN IMU\n"
-        f"  Acc  X : {shin[0]:6.2f} m/s²\n"
-        f"  Acc  Y : {shin[1]:6.2f} m/s²\n"
-        f"  Acc  Z : {shin[2]:6.2f} m/s²\n"
-        f"  Gyro X : {shin[3]:6.2f} °/s\n"
-        f"  Gyro Y : {shin[4]:6.2f} °/s\n"
-        f"  Gyro Z : {shin[5]:6.2f} °/s\n\n"
+        f"  Acc  X : {shin[0]:6.2f} m/s2\n"
+        f"  Acc  Y : {shin[1]:6.2f} m/s2\n"
+        f"  Acc  Z : {shin[2]:6.2f} m/s2\n"
+        f"  Gyro X : {shin[3]:6.2f} deg/s\n"
+        f"  Gyro Y : {shin[4]:6.2f} deg/s\n"
+        f"  Gyro Z : {shin[5]:6.2f} deg/s\n\n"
 
-        "5 FSR PRESSURE SENSORS\n"
-        f"  FSR 1 : {fsr[0]:6.2f} N\n"
-        f"  FSR 2 : {fsr[1]:6.2f} N\n"
-        f"  FSR 3 : {fsr[2]:6.2f} N\n"
-        f"  FSR 4 : {fsr[3]:6.2f} N\n"
-        f"  FSR 5 : {fsr[4]:6.2f} N"
+        "PLANTAR FSR ARRAY\n"
+        f"  FSR 1 Heel      : {fsr[0]:6.2f} N\n"
+        f"  FSR 2 Medial    : {fsr[1]:6.2f} N\n"
+        f"  FSR 3 Lateral   : {fsr[2]:6.2f} N\n"
+        f"  FSR 4 Forefoot  : {fsr[3]:6.2f} N\n"
+        f"  FSR 5 Toe       : {fsr[4]:6.2f} N\n\n"
+
+        "ACOUSTIC SENSORS\n"
+        f"  Piezo 1 Level   : {piezo1:6.3f}\n"
+        f"  Piezo 2 Level   : {piezo2:6.3f}\n\n"
+
+        "THERMAL SENSOR\n"
+        f"  MLX90614        : {temperature:6.2f} C\n\n"
+
+        "NOTE: All sensor values are synthetic."
     )
 
     fig.text(
         0.02,
-        0.63,
+        0.97,
         text,
-        fontsize=8.5,
+        fontsize=8.0,
         family="monospace",
         verticalalignment="top"
     )
@@ -1132,6 +1260,16 @@ def draw_model(ax, angle_deg):
     )
 
     # --------------------------------------------------------
+    # PIEZO + THERMAL SENSORS
+    # --------------------------------------------------------
+
+    draw_extra_sensors(
+        ax,
+        knee,
+        ankle_point
+    )
+
+    # --------------------------------------------------------
     # LABELS
     # --------------------------------------------------------
 
@@ -1173,7 +1311,7 @@ def draw_model(ax, angle_deg):
 # ============================================================
 
 fig = plt.figure(
-    figsize=(12, 10)
+    figsize=(13, 10)
 )
 
 ax = fig.add_axes(
@@ -1240,7 +1378,7 @@ ax.view_init(
 )
 
 ax.set_title(
-    "Smart Knee Wearable - IMU + Goniometer + 5 FSR Simulation",
+    "OsteoSense - Multi-Sensor OA Screening Simulation",
     fontsize=15,
     pad=20
 )
@@ -1314,7 +1452,7 @@ def update(val):
     )
 
     ax.set_title(
-        "Smart Knee Wearable - IMU + Goniometer + 5 FSR Simulation",
+        "OsteoSense - Multi-Sensor OA Screening Simulation",
         fontsize=15,
         pad=20
     )
