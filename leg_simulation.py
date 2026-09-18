@@ -673,10 +673,10 @@ def draw_sensor_panel(fig, angle_deg):
     )
 
     fig.text(
-        0.02,
-        0.97,
+        0.018,
+        0.985,
         text,
-        fontsize=8.0,
+        fontsize=7.2,
         family="monospace",
         verticalalignment="top"
     )
@@ -686,32 +686,6 @@ def draw_sensor_panel(fig, angle_deg):
 # ============================================================
 # LEGEND
 # ============================================================
-
-def draw_legend(fig):
-
-    legend_text = (
-        "LEGEND\n\n"
-        "SENSORS\n"
-        "● Orange  : Piezo Acoustic 1 & 2\n"
-        "● Red     : FSR Pressure 1–5\n"
-        "● Crimson : MLX90614 Thermal\n"
-        "■ Black   : IMU Modules\n"
-        "▣ Black   : AS5600 / Goniometer\n\n"
-        "MODEL\n"
-        "■ Steel Blue : Thigh\n"
-        "■ Sea Green  : Shin\n"
-        "■ Light Gray : Shoe\n"
-        "■ Dim Gray   : Knee Sleeve"
-    )
-
-    fig.text(
-        0.02,
-        0.24,
-        legend_text,
-        fontsize=8.2,
-        family="monospace",
-        verticalalignment="top"
-    )
 
 
 # ============================================================
@@ -1338,20 +1312,126 @@ def draw_model(ax, angle_deg):
     )
 
 
+
+# ============================================================
+# DERIVED GAIT PARAMETERS
+# ============================================================
+
+def calculate_gait_parameters(angle_deg):
+    """
+    Derived demonstration parameters from the current
+    manually selected knee angle.
+
+    IMPORTANT:
+    These values are synthetic simulation proxies.
+    They are NOT clinically validated measurements.
+    """
+
+    angle = float(angle_deg)
+    rad = np.radians(angle)
+
+    # Angular velocity proxy from shin motion
+    angular_velocity = 45.0 * np.sin(rad)
+
+    # Angular acceleration proxy
+    angular_acceleration = 20.0 * np.cos(rad)
+
+    # Simple smoothness proxy
+    movement_smoothness = (
+        100.0
+        - min(abs(angular_acceleration) * 1.5, 100.0)
+    )
+
+    # FSR-derived pressure features
+    fsr = calculate_fsr_values(angle)
+
+    total_pressure = np.sum(fsr)
+
+    medial_lateral_ratio = (
+        fsr[1] / max(fsr[2], 1e-6)
+    )
+
+    heel_loading_ratio = (
+        fsr[0]
+        / max(total_pressure, 1e-6)
+        * 100.0
+    )
+
+    # Stance / swing demonstration proxies
+    stance_ratio = (
+        60.0
+        - 0.15 * angle
+    )
+
+    stance_ratio = float(
+        np.clip(
+            stance_ratio,
+            35.0,
+            65.0
+        )
+    )
+
+    swing_ratio = 100.0 - stance_ratio
+
+    return {
+        "rom_proxy": angle,
+        "angular_velocity": angular_velocity,
+        "angular_acceleration": angular_acceleration,
+        "movement_smoothness": movement_smoothness,
+        "medial_lateral_ratio": medial_lateral_ratio,
+        "total_pressure": total_pressure,
+        "heel_loading_ratio": heel_loading_ratio,
+        "stance_ratio": stance_ratio,
+        "swing_ratio": swing_ratio
+    }
+
+
+# ============================================================
+# DERIVED GAIT PARAMETER PANEL
+# ============================================================
+
+def draw_gait_panel(fig, angle_deg):
+
+    p = calculate_gait_parameters(angle_deg)
+
+    text = (
+        "DERIVED GAIT PARAMETERS\n\n"
+        f"  Knee ROM Proxy       : {p['rom_proxy']:6.1f} deg\n"
+        f"  Angular Velocity     : {p['angular_velocity']:6.2f} deg/s\n"
+        f"  Angular Acceleration : {p['angular_acceleration']:6.2f} deg/s2\n"
+        f"  Movement Smoothness  : {p['movement_smoothness']:6.1f} %\n\n"
+        f"  Medial/Lateral Index : {p['medial_lateral_ratio']:6.2f}\n"
+        f"  Total FSR Pressure   : {p['total_pressure']:6.2f} N\n"
+        f"  Heel Loading Ratio   : {p['heel_loading_ratio']:6.1f} %\n\n"
+        f"  Stance Ratio Proxy   : {p['stance_ratio']:6.1f} %\n"
+        f"  Swing Ratio Proxy    : {p['swing_ratio']:6.1f} %\n\n"
+        "All derived values are synthetic demo proxies."
+    )
+
+    fig.text(
+        0.018,
+        0.305,
+        text,
+        fontsize=7.2,
+        family="monospace",
+        verticalalignment="top"
+    )
+
+
 # ============================================================
 # CREATE FIGURE
 # ============================================================
 
 fig = plt.figure(
-    figsize=(13, 10)
+    figsize=(14, 10)
 )
 
 ax = fig.add_axes(
     [
-        0.28,
-        0.15,
-        0.68,
-        0.80
+        0.33,
+        0.17,
+        0.63,
+        0.76
     ],
     projection="3d"
 )
@@ -1376,8 +1456,10 @@ draw_sensor_panel(
     knee_angle_deg
 )
 
-draw_legend(fig)
-
+draw_gait_panel(
+    fig,
+    knee_angle_deg
+)
 
 # ============================================================
 # AXES SETTINGS
@@ -1413,8 +1495,8 @@ ax.view_init(
 
 ax.set_title(
     "OsteoSense - Multi-Sensor OA Screening Simulation",
-    fontsize=15,
-    pad=20
+    fontsize=14,
+    pad=18
 )
 
 
@@ -1423,10 +1505,10 @@ ax.set_title(
 # ============================================================
 
 slider_ax = fig.add_axes([
-    0.30,
-    0.06,
-    0.55,
-    0.035
+    0.34,
+    0.055,
+    0.57,
+    0.028
 ])
 
 angle_slider = Slider(
@@ -1487,8 +1569,8 @@ def update(val):
 
     ax.set_title(
         "OsteoSense - Multi-Sensor OA Screening Simulation",
-        fontsize=15,
-        pad=20
+        fontsize=14,
+        pad=18
     )
 
     # Remove old sensor panel
@@ -1501,7 +1583,10 @@ def update(val):
         angle
     )
 
-    draw_legend(fig)
+    draw_gait_panel(
+        fig,
+        angle
+    )
 
     fig.canvas.draw_idle()
 
