@@ -43,6 +43,10 @@ class SensorSimulator:
         time = self.elapsed
         phase = (time / settings["cycle"]) % 1.0
         stance = phase < settings["stance"]
+        # Smooth gait phases: heel strike, stance, toe-off, then swing.
+        heel_strike = math.exp(-((phase - 0.03) / 0.07) ** 2)
+        stance_load = math.exp(-((phase - 0.36) / 0.23) ** 2) if stance else 0.0
+        toe_off = math.exp(-((phase - 0.60) / 0.10) ** 2)
         swing_progress = np.clip((phase - settings["stance"]) / (1 - settings["stance"]), 0, 1)
         flexion_pulse = math.sin(math.pi * swing_progress) ** 1.15 if not stance else 0.0
         side_bias = settings["asymmetry"] * (0.82 + 0.18 * math.sin(2 * math.pi * phase))
@@ -56,8 +60,8 @@ class SensorSimulator:
         self._last_angle = knee_angle
         self._last_velocity = velocity
 
-        contact = max(0.0, math.sin(math.pi * min(phase / settings["stance"], 1.0))) if stance else 0.0
-        toe_contact = max(0.0, math.sin(math.pi * np.clip((phase - 0.34) / 0.38, 0, 1)))
+        contact = max(0.0, 0.95 * heel_strike + 0.75 * stance_load) if stance else 0.0
+        toe_contact = max(0.0, 0.85 * toe_off + 0.45 * stance_load)
         fsr = {
             "heel": np.clip(72 * contact * (1 - side_bias) + self.rng.normal(0, 1.2), 0, 100),
             "medial": np.clip(52 * contact * (1 + settings["pressure_bias"]) + self.rng.normal(0, 1.0), 0, 100),
@@ -68,7 +72,7 @@ class SensorSimulator:
         imu = {
             "acc_x": 0.45 * math.sin(2 * math.pi * phase) + self.rng.normal(0, 0.04),
             "acc_y": 0.22 * math.cos(2 * math.pi * phase) + self.rng.normal(0, 0.04),
-            "acc_z": 9.81 + 0.55 * contact + self.rng.normal(0, 0.08),
+            "acc_z": 9.81 + 0.65 * heel_strike + 0.25 * stance_load + self.rng.normal(0, 0.06),
             "gyro_x": 4.0 * math.sin(2 * math.pi * phase) + self.rng.normal(0, 0.25),
             "gyro_y": 2.0 * math.cos(2 * math.pi * phase) + self.rng.normal(0, 0.2),
             "gyro_z": velocity + self.rng.normal(0, 0.35),

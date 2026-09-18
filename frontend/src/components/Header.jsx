@@ -1,6 +1,6 @@
 import { Activity, Wifi, WifiOff } from "lucide-react";
 
-export default function Header({ connected, running, mode }) {
+export default function Header({ connected, status, mode }) {
   return (
     <header className="topbar">
       <div>
@@ -13,9 +13,7 @@ export default function Header({ connected, running, mode }) {
       <div className="header-status">
         <span className={`status-dot ${connected ? "online" : ""}`} />
         {connected ? "CONNECTED" : "DISCONNECTED"}
-        <span className="running-pill">
-          {running ? "Simulation Active" : "Simulation Paused"}
-        </span>
+        <span className="running-pill">{status}</span>
         <span className="badge">Prototype using Simulated Sensor Data</span>
         <small>{mode}</small>
         {connected ? <Wifi size={18} /> : <WifiOff size={18} />}

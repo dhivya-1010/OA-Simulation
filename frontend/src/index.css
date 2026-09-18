@@ -123,6 +123,35 @@ h1 {
   align-items: center;
   margin-bottom: 18px;
 }
+.setup-note {
+  color: #78908a;
+  font-size: 11px;
+  margin-top: 6px;
+}
+.setup-controls {
+  display: grid;
+  gap: 12px;
+  justify-items: end;
+}
+.patient-fields {
+  display: flex;
+  gap: 8px;
+}
+.patient-fields label {
+  display: grid;
+  gap: 5px;
+  color: #78908a;
+  font-size: 10px;
+  font-weight: 800;
+}
+.patient-fields input {
+  width: 92px;
+  border: 1px solid #d9e5df;
+  border-radius: 7px;
+  padding: 8px;
+  color: #102a2b;
+  background: #fbfdfb;
+}
 h2 {
   font:
     700 19px "DM Sans",
@@ -157,6 +186,19 @@ h2 {
   width: 38px;
   height: 38px;
   padding: 0;
+}
+.mode-buttons .action-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mode-buttons .start-button {
+  color: white;
+  background: #178276;
+  border-color: #178276;
+}
+.mode-buttons .stop-button {
+  color: #a34e43;
 }
 .overview {
   display: grid;
@@ -445,6 +487,10 @@ footer {
   padding: 0 30px 28px;
   color: #79908a;
   font-size: 11px;
+  line-height: 1.6;
+}
+footer strong {
+  color: #8c6524;
 }
 @media (max-width: 900px) {
   .topbar,
@@ -488,5 +534,15 @@ footer {
   }
   .mode-buttons button {
     padding: 8px 9px;
+  }
+  .setup-controls {
+    justify-items: stretch;
+    width: 100%;
+  }
+  .patient-fields {
+    flex-wrap: wrap;
+  }
+  .patient-fields input {
+    width: 100%;
   }
 }

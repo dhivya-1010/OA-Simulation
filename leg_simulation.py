@@ -1,0 +1,1342 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.widgets import Slider
+
+
+# ============================================================
+# PARAMETERS
+# ============================================================
+
+thigh_length = 0.45
+shin_length = 0.45
+
+thigh_radius = 0.075
+shin_radius = 0.065
+
+# Shoe
+shoe_length = 0.30
+shoe_width = 0.16
+shoe_height = 0.085
+
+# Initial knee angle
+knee_angle_deg = 20
+
+
+# ============================================================
+# DRAW CYLINDRICAL SEGMENT
+# ============================================================
+
+def draw_segment(ax, start, end, radius, color, alpha=0.85):
+
+    start = np.array(start)
+    end = np.array(end)
+
+    direction = end - start
+    length = np.linalg.norm(direction)
+
+    if length == 0:
+        return
+
+    direction = direction / length
+
+    if abs(direction[0]) < 0.9:
+        temp = np.array([1.0, 0.0, 0.0])
+    else:
+        temp = np.array([0.0, 1.0, 0.0])
+
+    v = np.cross(direction, temp)
+    v = v / np.linalg.norm(v)
+
+    w = np.cross(direction, v)
+    w = w / np.linalg.norm(w)
+
+    theta = np.linspace(0, 2 * np.pi, 40)
+    t = np.linspace(0, length, 20)
+
+    theta_grid, t_grid = np.meshgrid(theta, t)
+
+    x = (
+        start[0]
+        + direction[0] * t_grid
+        + radius * (
+            v[0] * np.cos(theta_grid)
+            + w[0] * np.sin(theta_grid)
+        )
+    )
+
+    y = (
+        start[1]
+        + direction[1] * t_grid
+        + radius * (
+            v[1] * np.cos(theta_grid)
+            + w[1] * np.sin(theta_grid)
+        )
+    )
+
+    z = (
+        start[2]
+        + direction[2] * t_grid
+        + radius * (
+            v[2] * np.cos(theta_grid)
+            + w[2] * np.sin(theta_grid)
+        )
+    )
+
+    ax.plot_surface(
+        x,
+        y,
+        z,
+        color=color,
+        alpha=alpha,
+        edgecolor="none"
+    )
+
+
+# ============================================================
+# DRAW RING / STRAP
+# ============================================================
+
+def draw_ring(
+    ax,
+    center,
+    radius,
+    height,
+    color,
+    alpha=0.75
+):
+
+    theta = np.linspace(0, 2 * np.pi, 50)
+
+    z = np.linspace(
+        center[2] - height / 2,
+        center[2] + height / 2,
+        10
+    )
+
+    theta_grid, z_grid = np.meshgrid(theta, z)
+
+    x = center[0] + radius * np.cos(theta_grid)
+    y = center[1] + radius * np.sin(theta_grid)
+
+    ax.plot_surface(
+        x,
+        y,
+        z_grid,
+        color=color,
+        alpha=alpha,
+        edgecolor="none"
+    )
+
+
+# ============================================================
+# KNEE SLEEVE
+# ============================================================
+
+def draw_knee_sleeve(
+    ax,
+    center,
+    radius,
+    height,
+    color,
+    alpha=0.35
+):
+
+    theta = np.linspace(0, 2 * np.pi, 50)
+
+    z = np.linspace(
+        center[2] - height / 2,
+        center[2] + height / 2,
+        15
+    )
+
+    theta_grid, z_grid = np.meshgrid(theta, z)
+
+    x = center[0] + radius * np.cos(theta_grid)
+    y = center[1] + radius * np.sin(theta_grid)
+
+    ax.plot_surface(
+        x,
+        y,
+        z_grid,
+        color=color,
+        alpha=alpha,
+        edgecolor="none"
+    )
+
+
+# ============================================================
+# GONIOMETER
+# ============================================================
+
+def draw_goniometer(ax, knee, knee_angle_deg):
+
+    pivot = knee + np.array([
+        0.0,
+        -0.135,
+        0.0
+    ])
+
+    # Sensor body
+    body_width = 0.04
+    body_height = 0.11
+
+    x = np.linspace(
+        pivot[0] - body_width / 2,
+        pivot[0] + body_width / 2,
+        10
+    )
+
+    z = np.linspace(
+        pivot[2] - body_height / 2,
+        pivot[2] + body_height / 2,
+        15
+    )
+
+    X, Z = np.meshgrid(x, z)
+    Y = np.full_like(X, pivot[1])
+
+    ax.plot_surface(
+        X,
+        Y,
+        Z,
+        color="black",
+        alpha=0.95,
+        edgecolor="none"
+    )
+
+    # Upper arm
+    upper_direction = np.array([
+        0.0,
+        0.0,
+        1.0
+    ])
+
+    upper_end = pivot + upper_direction * 0.16
+
+    ax.plot(
+        [pivot[0], upper_end[0]],
+        [pivot[1], upper_end[1]],
+        [pivot[2], upper_end[2]],
+        color="black",
+        linewidth=5
+    )
+
+    # Lower arm
+    angle = np.radians(knee_angle_deg)
+
+    lower_direction = np.array([
+        np.sin(angle),
+        0.0,
+        -np.cos(angle)
+    ])
+
+    lower_end = pivot + lower_direction * 0.16
+
+    ax.plot(
+        [pivot[0], lower_end[0]],
+        [pivot[1], lower_end[1]],
+        [pivot[2], lower_end[2]],
+        color="black",
+        linewidth=5
+    )
+
+    # Rotation point
+    ax.scatter(
+        pivot[0],
+        pivot[1],
+        pivot[2],
+        s=110,
+        color="white",
+        edgecolor="black",
+        linewidth=2,
+        zorder=10
+    )
+
+    # Angle arc
+    arc_angles = np.linspace(
+        -np.pi / 2,
+        -np.pi / 2 + angle,
+        40
+    )
+
+    arc_radius = 0.075
+
+    arc_x = (
+        pivot[0]
+        + arc_radius * np.cos(arc_angles)
+    )
+
+    arc_z = (
+        pivot[2]
+        + arc_radius * np.sin(arc_angles)
+    )
+
+    arc_y = np.full_like(
+        arc_x,
+        pivot[1] - 0.005
+    )
+
+    ax.plot(
+        arc_x,
+        arc_y,
+        arc_z,
+        linewidth=3
+    )
+
+    # Labels
+    ax.text(
+        pivot[0] + 0.035,
+        pivot[1] - 0.015,
+        pivot[2] + 0.10,
+        "GONIOMETER",
+        fontsize=9,
+        fontweight="bold"
+    )
+
+    ax.text(
+        pivot[0] + 0.035,
+        pivot[1] - 0.015,
+        pivot[2] + 0.055,
+        f"Angle: {knee_angle_deg:.0f}°",
+        fontsize=10,
+        fontweight="bold"
+    )
+
+
+# ============================================================
+# IMU SENSOR
+# ============================================================
+
+def draw_imu(ax, center, label):
+
+    center = np.array(center)
+
+    width = 0.055
+    depth = 0.035
+    height = 0.025
+
+    x = np.array([
+        center[0] - width / 2,
+        center[0] + width / 2
+    ])
+
+    y = np.array([
+        center[1] - depth / 2,
+        center[1] + depth / 2
+    ])
+
+    z = np.array([
+        center[2] - height / 2,
+        center[2] + height / 2
+    ])
+
+    # Bottom
+    X, Y = np.meshgrid(x, y)
+
+    ax.plot_surface(
+        X,
+        Y,
+        np.full_like(X, z[0]),
+        color="black",
+        alpha=0.95
+    )
+
+    # Top
+    ax.plot_surface(
+        X,
+        Y,
+        np.full_like(X, z[1]),
+        color="black",
+        alpha=0.95
+    )
+
+    # Front
+    X, Z = np.meshgrid(x, z)
+
+    ax.plot_surface(
+        X,
+        np.full_like(X, y[0]),
+        Z,
+        color="black",
+        alpha=0.95
+    )
+
+    # Back
+    ax.plot_surface(
+        X,
+        np.full_like(X, y[1]),
+        Z,
+        color="black",
+        alpha=0.95
+    )
+
+    # Left
+    Y, Z = np.meshgrid(y, z)
+
+    ax.plot_surface(
+        np.full_like(Y, x[0]),
+        Y,
+        Z,
+        color="black",
+        alpha=0.95
+    )
+
+    # Right
+    ax.plot_surface(
+        np.full_like(Y, x[1]),
+        Y,
+        Z,
+        color="black",
+        alpha=0.95
+    )
+
+    # Center
+    ax.scatter(
+        center[0],
+        center[1],
+        center[2],
+        s=25,
+        color="white"
+    )
+
+    # Label
+    ax.text(
+        center[0] + 0.04,
+        center[1],
+        center[2],
+        label,
+        fontsize=9,
+        fontweight="bold"
+    )
+
+
+# ============================================================
+# VIRTUAL IMU DATA
+# ============================================================
+
+def calculate_imu_values(angle_deg):
+
+    angle = np.radians(angle_deg)
+
+    # --------------------------------------------------------
+    # THIGH IMU
+    # --------------------------------------------------------
+
+    # Thigh is stationary in this simulation
+    thigh_ax = 0.05
+    thigh_ay = 0.02
+    thigh_az = 9.81
+
+    thigh_gx = 0.0
+    thigh_gy = 0.0
+    thigh_gz = 0.0
+
+    # --------------------------------------------------------
+    # SHIN IMU
+    # --------------------------------------------------------
+
+    shin_ax = 2.0 * np.sin(angle)
+
+    shin_ay = 0.15 * np.cos(angle)
+
+    shin_az = 9.81 * np.cos(angle)
+
+    shin_gx = 0.0
+
+    shin_gy = 45.0 * np.sin(angle)
+
+    shin_gz = 0.0
+
+    return {
+        "thigh": (
+            thigh_ax,
+            thigh_ay,
+            thigh_az,
+            thigh_gx,
+            thigh_gy,
+            thigh_gz
+        ),
+
+        "shin": (
+            shin_ax,
+            shin_ay,
+            shin_az,
+            shin_gx,
+            shin_gy,
+            shin_gz
+        )
+    }
+
+
+# ============================================================
+# VIRTUAL FSR VALUES
+# ============================================================
+
+def calculate_fsr_values(angle_deg):
+
+    angle = np.radians(angle_deg)
+
+    # --------------------------------------------------------
+    # 5 VIRTUAL FSR SENSORS
+    # --------------------------------------------------------
+
+    # Heel
+    fsr1 = 18 + 6 * np.cos(angle)
+
+    # Medial midfoot
+    fsr2 = 22 + 8 * np.sin(angle)
+
+    # Lateral midfoot
+    fsr3 = 20 + 5 * np.cos(angle)
+
+    # Medial forefoot
+    fsr4 = 25 + 10 * np.sin(angle)
+
+    # Toe
+    fsr5 = 15 + 7 * np.sin(angle)
+
+    return np.array([
+        fsr1,
+        fsr2,
+        fsr3,
+        fsr4,
+        fsr5
+    ])
+
+
+# ============================================================
+# IMU + FSR DATA PANEL
+# ============================================================
+
+def draw_sensor_panel(fig, angle_deg):
+
+    imu_data = calculate_imu_values(angle_deg)
+
+    thigh = imu_data["thigh"]
+    shin = imu_data["shin"]
+
+    fsr = calculate_fsr_values(angle_deg)
+
+    text = (
+        "VIRTUAL SENSOR DATA\n\n"
+
+        "THIGH IMU\n"
+        f"  Acc  X : {thigh[0]:6.2f} m/s²\n"
+        f"  Acc  Y : {thigh[1]:6.2f} m/s²\n"
+        f"  Acc  Z : {thigh[2]:6.2f} m/s²\n"
+        f"  Gyro X : {thigh[3]:6.2f} °/s\n"
+        f"  Gyro Y : {thigh[4]:6.2f} °/s\n"
+        f"  Gyro Z : {thigh[5]:6.2f} °/s\n\n"
+
+        "SHIN IMU\n"
+        f"  Acc  X : {shin[0]:6.2f} m/s²\n"
+        f"  Acc  Y : {shin[1]:6.2f} m/s²\n"
+        f"  Acc  Z : {shin[2]:6.2f} m/s²\n"
+        f"  Gyro X : {shin[3]:6.2f} °/s\n"
+        f"  Gyro Y : {shin[4]:6.2f} °/s\n"
+        f"  Gyro Z : {shin[5]:6.2f} °/s\n\n"
+
+        "5 FSR PRESSURE SENSORS\n"
+        f"  FSR 1 : {fsr[0]:6.2f} N\n"
+        f"  FSR 2 : {fsr[1]:6.2f} N\n"
+        f"  FSR 3 : {fsr[2]:6.2f} N\n"
+        f"  FSR 4 : {fsr[3]:6.2f} N\n"
+        f"  FSR 5 : {fsr[4]:6.2f} N"
+    )
+
+    fig.text(
+        0.02,
+        0.63,
+        text,
+        fontsize=8.5,
+        family="monospace",
+        verticalalignment="top"
+    )
+
+
+# ============================================================
+# SHOE
+# ============================================================
+
+def draw_shoe(ax, ankle_point):
+
+    shoe_start = ankle_point + np.array([
+        0.015,
+        0.0,
+        -0.025
+    ])
+
+    length = shoe_length
+    width = shoe_width
+
+    nx = 45
+    ny = 25
+
+    x = np.linspace(
+        shoe_start[0],
+        shoe_start[0] + length,
+        nx
+    )
+
+    y = np.linspace(
+        -width / 2,
+        width / 2,
+        ny
+    )
+
+    X, Y = np.meshgrid(x, y)
+
+    u = (
+        X - shoe_start[0]
+    ) / length
+
+    # Width
+    width_profile = (
+        0.84
+        + 0.16 * np.sin(np.pi * u)
+    )
+
+    Y_shoe = Y * width_profile
+
+    # Sole
+    sole_bottom = shoe_start[2]
+
+    sole_thickness = 0.028
+
+    sole_curve = (
+        0.006 * np.sin(np.pi * u)
+    )
+
+    Z_sole_bottom = (
+        sole_bottom
+        + sole_curve
+    )
+
+    Z_sole_top = (
+        Z_sole_bottom
+        + sole_thickness
+    )
+
+    # Toe rise
+    toe_rise = (
+        0.035
+        * np.clip(
+            (u - 0.68) / 0.32,
+            0,
+            1
+        ) ** 2
+    )
+
+    # Heel rise
+    heel_raise = (
+        0.012
+        * np.exp(
+            -(
+                (u - 0.08) / 0.16
+            ) ** 2
+        )
+    )
+
+    # Upper
+    upper_height = 0.075
+
+    Z_upper = (
+        Z_sole_top
+        + upper_height
+        + toe_rise
+        + heel_raise
+    )
+
+    side_factor = (
+        1
+        - 0.18
+        * (
+            np.abs(Y) / (width / 2)
+        ) ** 2
+    )
+
+    Z_upper = (
+        Z_sole_top
+        + (
+            Z_upper - Z_sole_top
+        ) * side_factor
+    )
+
+    # Sole bottom
+    ax.plot_surface(
+        X,
+        Y_shoe,
+        Z_sole_bottom,
+        color="black",
+        alpha=0.95,
+        edgecolor="none"
+    )
+
+    # Sole top
+    ax.plot_surface(
+        X,
+        Y_shoe,
+        Z_sole_top,
+        color="black",
+        alpha=0.95,
+        edgecolor="none"
+    )
+
+    # Upper
+    ax.plot_surface(
+        X,
+        Y_shoe,
+        Z_upper,
+        color="lightgray",
+        alpha=0.97,
+        edgecolor="none"
+    )
+
+    # Left side
+    ax.plot_surface(
+        np.vstack([
+            X[0, :],
+            X[0, :]
+        ]),
+        np.vstack([
+            Y_shoe[0, :],
+            Y_shoe[0, :]
+        ]),
+        np.vstack([
+            Z_sole_top[0, :],
+            Z_upper[0, :]
+        ]),
+        color="lightgray",
+        alpha=0.97,
+        edgecolor="none"
+    )
+
+    # Right side
+    ax.plot_surface(
+        np.vstack([
+            X[-1, :],
+            X[-1, :]
+        ]),
+        np.vstack([
+            Y_shoe[-1, :],
+            Y_shoe[-1, :]
+        ]),
+        np.vstack([
+            Z_sole_top[-1, :],
+            Z_upper[-1, :]
+        ]),
+        color="lightgray",
+        alpha=0.97,
+        edgecolor="none"
+    )
+
+    # Heel wall
+    ax.plot_surface(
+        np.vstack([
+            X[:, 0],
+            X[:, 0]
+        ]),
+        np.vstack([
+            Y_shoe[:, 0],
+            Y_shoe[:, 0]
+        ]),
+        np.vstack([
+            Z_sole_bottom[:, 0],
+            Z_upper[:, 0]
+        ]),
+        color="lightgray",
+        alpha=0.97,
+        edgecolor="none"
+    )
+
+    # Toe wall
+    ax.plot_surface(
+        np.vstack([
+            X[:, -1],
+            X[:, -1]
+        ]),
+        np.vstack([
+            Y_shoe[:, -1],
+            Y_shoe[:, -1]
+        ]),
+        np.vstack([
+            Z_sole_bottom[:, -1],
+            Z_upper[:, -1]
+        ]),
+        color="lightgray",
+        alpha=0.97,
+        edgecolor="none"
+    )
+
+    # Outline
+    ax.plot(
+        x,
+        Y_shoe[0, :],
+        Z_upper[0, :],
+        color="black",
+        linewidth=2
+    )
+
+    ax.plot(
+        x,
+        Y_shoe[-1, :],
+        Z_upper[-1, :],
+        color="black",
+        linewidth=2
+    )
+
+
+# ============================================================
+# DRAW 5 FSR SENSORS
+# ============================================================
+
+def draw_fsr_sensors(ax, ankle_point, angle_deg):
+
+    # Same shoe starting point
+    shoe_start = ankle_point + np.array([
+        0.015,
+        0.0,
+        -0.025
+    ])
+
+    # Sensor positions
+    sensor_positions = [
+
+        # FSR 1 - Heel
+        np.array([
+            0.045,
+            0.0,
+            0.005
+        ]),
+
+        # FSR 2 - Medial midfoot
+        np.array([
+            0.115,
+            0.045,
+            0.005
+        ]),
+
+        # FSR 3 - Lateral midfoot
+        np.array([
+            0.115,
+            -0.045,
+            0.005
+        ]),
+
+        # FSR 4 - Forefoot
+        np.array([
+            0.205,
+            0.045,
+            0.008
+        ]),
+
+        # FSR 5 - Toe
+        np.array([
+            0.265,
+            0.0,
+            0.015
+        ])
+    ]
+
+    fsr_values = calculate_fsr_values(angle_deg)
+
+    labels = [
+        "FSR1",
+        "FSR2",
+        "FSR3",
+        "FSR4",
+        "FSR5"
+    ]
+
+    for i in range(5):
+
+        position = shoe_start + sensor_positions[i]
+
+        # Sensor marker
+        ax.scatter(
+            position[0],
+            position[1],
+            position[2],
+            s=80,
+            color="red",
+            edgecolor="black",
+            linewidth=1.2,
+            zorder=20
+        )
+
+        # Sensor label
+        ax.text(
+            position[0],
+            position[1],
+            position[2] + 0.025,
+            labels[i],
+            fontsize=7,
+            fontweight="bold"
+        )
+
+
+# ============================================================
+# CALCULATE JOINT POSITIONS
+# ============================================================
+
+def calculate_positions(angle_deg):
+
+    angle = np.radians(angle_deg)
+
+    hip = np.array([
+        0.0,
+        0.0,
+        0.0
+    ])
+
+    knee = np.array([
+        0.0,
+        0.0,
+        -thigh_length
+    ])
+
+    ankle = knee + np.array([
+        np.sin(angle) * shin_length,
+        0.0,
+        -np.cos(angle) * shin_length
+    ])
+
+    ankle_point = ankle + np.array([
+        0.015,
+        0.0,
+        -0.055
+    ])
+
+    return hip, knee, ankle, ankle_point
+
+
+# ============================================================
+# DRAW COMPLETE MODEL
+# ============================================================
+
+def draw_model(ax, angle_deg):
+
+    hip, knee, ankle, ankle_point = calculate_positions(
+        angle_deg
+    )
+
+    # --------------------------------------------------------
+    # THIGH
+    # --------------------------------------------------------
+
+    draw_segment(
+        ax,
+        hip,
+        knee,
+        thigh_radius,
+        "steelblue",
+        0.80
+    )
+
+    # --------------------------------------------------------
+    # SHIN
+    # --------------------------------------------------------
+
+    draw_segment(
+        ax,
+        knee,
+        ankle,
+        shin_radius,
+        "seagreen",
+        0.80
+    )
+
+    # --------------------------------------------------------
+    # THIGH STRAP
+    # --------------------------------------------------------
+
+    thigh_strap_center = np.array([
+        0.0,
+        0.0,
+        -0.12
+    ])
+
+    draw_ring(
+        ax,
+        thigh_strap_center,
+        radius=0.087,
+        height=0.055,
+        color="black",
+        alpha=0.85
+    )
+
+    # --------------------------------------------------------
+    # THIGH IMU
+    # --------------------------------------------------------
+
+    thigh_imu_position = np.array([
+        0.0,
+        -0.08,
+        -0.22
+    ])
+
+    draw_imu(
+        ax,
+        thigh_imu_position,
+        "THIGH IMU"
+    )
+
+    # --------------------------------------------------------
+    # KNEE SLEEVE
+    # --------------------------------------------------------
+
+    draw_knee_sleeve(
+        ax,
+        knee,
+        radius=0.105,
+        height=0.20,
+        color="dimgray",
+        alpha=0.35
+    )
+
+    # --------------------------------------------------------
+    # SHIN STRAP
+    # --------------------------------------------------------
+
+    shin_strap_center = (
+        knee
+        + 0.65 * (ankle - knee)
+    )
+
+    draw_ring(
+        ax,
+        shin_strap_center,
+        radius=0.078,
+        height=0.055,
+        color="black",
+        alpha=0.85
+    )
+
+    # --------------------------------------------------------
+    # SHIN IMU
+    # --------------------------------------------------------
+
+    shin_imu_position = (
+        knee
+        + 0.35 * (ankle - knee)
+    )
+
+    shin_imu_position = (
+        shin_imu_position
+        + np.array([
+            0.0,
+            -0.08,
+            0.0
+        ])
+    )
+
+    draw_imu(
+        ax,
+        shin_imu_position,
+        "SHIN IMU"
+    )
+
+    # --------------------------------------------------------
+    # KNEE JOINT
+    # --------------------------------------------------------
+
+    ax.scatter(
+        knee[0],
+        knee[1] - 0.105,
+        knee[2],
+        s=260,
+        color="black",
+        edgecolor="white",
+        linewidth=1.5
+    )
+
+    # --------------------------------------------------------
+    # GONIOMETER
+    # --------------------------------------------------------
+
+    draw_goniometer(
+        ax,
+        knee,
+        angle_deg
+    )
+
+    # --------------------------------------------------------
+    # ANKLE CONNECTOR
+    # --------------------------------------------------------
+
+    draw_segment(
+        ax,
+        ankle,
+        ankle_point,
+        radius=0.035,
+        color="black",
+        alpha=0.95
+    )
+
+    # --------------------------------------------------------
+    # ANKLE POINT
+    # --------------------------------------------------------
+
+    ax.scatter(
+        ankle_point[0],
+        ankle_point[1],
+        ankle_point[2],
+        s=140,
+        color="black"
+    )
+
+    # --------------------------------------------------------
+    # SHOE CONNECTOR
+    # --------------------------------------------------------
+
+    shoe_connector = ankle_point + np.array([
+        0.035,
+        0.0,
+        -0.025
+    ])
+
+    draw_segment(
+        ax,
+        ankle_point,
+        shoe_connector,
+        radius=0.025,
+        color="black",
+        alpha=0.95
+    )
+
+    ax.scatter(
+        shoe_connector[0],
+        shoe_connector[1],
+        shoe_connector[2],
+        s=120,
+        color="black"
+    )
+
+    # --------------------------------------------------------
+    # SHOE
+    # --------------------------------------------------------
+
+    draw_shoe(
+        ax,
+        ankle_point
+    )
+
+    # --------------------------------------------------------
+    # 5 FSR SENSORS
+    # --------------------------------------------------------
+
+    draw_fsr_sensors(
+        ax,
+        ankle_point,
+        angle_deg
+    )
+
+    # --------------------------------------------------------
+    # LABELS
+    # --------------------------------------------------------
+
+    ax.text(
+        hip[0],
+        hip[1],
+        hip[2] + 0.03,
+        "THIGH",
+        fontsize=12
+    )
+
+    ax.text(
+        knee[0] + 0.10,
+        knee[1] + 0.01,
+        knee[2] + 0.02,
+        "KNEE SLEEVE",
+        fontsize=10
+    )
+
+    ax.text(
+        ankle_point[0] + 0.05,
+        ankle_point[1],
+        ankle_point[2] + 0.04,
+        "ANKLE",
+        fontsize=10
+    )
+
+    ax.text(
+        ankle_point[0] + shoe_length * 0.55,
+        0,
+        ankle_point[2] - 0.08,
+        "SHOE",
+        fontsize=10
+    )
+
+
+# ============================================================
+# CREATE FIGURE
+# ============================================================
+
+fig = plt.figure(
+    figsize=(12, 10)
+)
+
+ax = fig.add_axes(
+    [
+        0.28,
+        0.15,
+        0.68,
+        0.80
+    ],
+    projection="3d"
+)
+
+
+# ============================================================
+# INITIAL MODEL
+# ============================================================
+
+draw_model(
+    ax,
+    knee_angle_deg
+)
+
+
+# ============================================================
+# INITIAL SENSOR DATA
+# ============================================================
+
+draw_sensor_panel(
+    fig,
+    knee_angle_deg
+)
+
+
+# ============================================================
+# AXES SETTINGS
+# ============================================================
+
+ax.set_xlim(
+    -0.25,
+    0.75
+)
+
+ax.set_ylim(
+    -0.35,
+    0.25
+)
+
+ax.set_zlim(
+    -1.10,
+    0.15
+)
+
+ax.set_box_aspect(
+    (1.0, 0.55, 1.4)
+)
+
+ax.set_xlabel("X")
+ax.set_ylabel("Y")
+ax.set_zlabel("Z")
+
+ax.view_init(
+    elev=12,
+    azim=-65
+)
+
+ax.set_title(
+    "Smart Knee Wearable - IMU + Goniometer + 5 FSR Simulation",
+    fontsize=15,
+    pad=20
+)
+
+
+# ============================================================
+# SLIDER
+# ============================================================
+
+slider_ax = fig.add_axes([
+    0.30,
+    0.06,
+    0.55,
+    0.035
+])
+
+angle_slider = Slider(
+    slider_ax,
+    "Knee Angle",
+    0,
+    120,
+    valinit=knee_angle_deg,
+    valstep=1
+)
+
+
+# ============================================================
+# SLIDER UPDATE
+# ============================================================
+
+def update(val):
+
+    angle = angle_slider.val
+
+    # Clear model
+    ax.clear()
+
+    # Redraw everything
+    draw_model(
+        ax,
+        angle
+    )
+
+    # Restore axes
+    ax.set_xlim(
+        -0.25,
+        0.75
+    )
+
+    ax.set_ylim(
+        -0.35,
+        0.25
+    )
+
+    ax.set_zlim(
+        -1.10,
+        0.15
+    )
+
+    ax.set_box_aspect(
+        (1.0, 0.55, 1.4)
+    )
+
+    ax.set_xlabel("X")
+    ax.set_ylabel("Y")
+    ax.set_zlabel("Z")
+
+    ax.view_init(
+        elev=12,
+        azim=-65
+    )
+
+    ax.set_title(
+        "Smart Knee Wearable - IMU + Goniometer + 5 FSR Simulation",
+        fontsize=15,
+        pad=20
+    )
+
+    # Remove old sensor panel
+    for text_obj in fig.texts[:]:
+        text_obj.remove()
+
+    # Update sensor values
+    draw_sensor_panel(
+        fig,
+        angle
+    )
+
+    fig.canvas.draw_idle()
+
+
+angle_slider.on_changed(update)
+
+
+# ============================================================
+# SHOW
+# ============================================================
+
+plt.show()

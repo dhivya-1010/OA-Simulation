@@ -33,38 +33,49 @@ async def sensor_stream(websocket: WebSocket) -> None:
     await websocket.accept()
     simulator = SensorSimulator()
     extractor = FeatureExtractor()
-    running = True
+    running = False
+    session = {"age": None, "weight_kg": None, "height_cm": None}
     try:
         while True:
             try:
-                command = await asyncio.wait_for(websocket.receive_text(), timeout=0.08)
+                command = await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
                 payload = json.loads(command)
                 action = payload.get("action")
                 if action == "start":
+                    if payload.get("mode") in MODES:
+                        simulator.set_mode(payload["mode"])
+                    session = {
+                        "age": payload.get("age"),
+                        "weight_kg": payload.get("weight_kg"),
+                        "height_cm": payload.get("height_cm"),
+                    }
+                    simulator.reset()
+                    extractor.reset()
                     running = True
                 elif action == "stop":
                     running = False
                 elif action == "reset":
+                    running = False
                     simulator.reset()
                     extractor.reset()
                 elif action == "mode" and payload.get("mode") in MODES:
                     simulator.set_mode(payload["mode"])
-                    extractor.reset()
+                    if running:
+                        extractor.reset()
             except asyncio.TimeoutError:
                 pass
 
-            if running:
-                sample = simulator.next_sample()
-                features = extractor.update(sample)
-            else:
-                sample = simulator.next_sample()
-                sample["paused"] = True
-                features = extractor.update(sample)
+            if not running:
+                continue
+
+            sample = simulator.next_sample()
+            features = extractor.update(sample)
 
             await websocket.send_json(
                 {
                     **sample,
                     "mode": simulator.mode,
+                    "session": session,
                     "features": features,
                     "gait": {
                         "symmetry": round(features["gait_symmetry"] * 100, 1),
@@ -74,8 +85,6 @@ async def sensor_stream(websocket: WebSocket) -> None:
                     "risk": calculate_risk(features),
                 }
             )
-            if not running:
-                await asyncio.sleep(0.16)
     except WebSocketDisconnect:
         return
     finally:
