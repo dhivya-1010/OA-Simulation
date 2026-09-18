@@ -4,11 +4,14 @@ OsteoSense - Multi-Sensor Osteoarthritis (OA) Screening Web Simulation
 Single-screen, fixed-viewport desktop dashboard with real-time, 60 FPS
 continuous joint kinematics and 3D lower-leg simulation.
 
-- Zero-scroll desktop layout (1366x768 and 1920x1080).
-- Pure sagittal-plane circular arc forward flexion (reversible).
-- Exactly 5 plantar FSR sensors on bottom shoe sole.
-- Disabled Start/Stop buttons in Manual mode (enabled in Walking/Sit-to-Stand).
-- Preserves 100% of all synthetic sensor formulas, gait analytics, and OA risk heuristics.
+Features:
+- Angle range: 0° to 120° (0° = full vertical extension, 20° = default posture).
+- Continuous, smooth walking cycle reaching ~0° extension and flexing to ~45°.
+- Sit-to-Stand cycle reaching ~90° sitting and ~0-2° straight standing.
+- Dynamic acoustic (Piezo 1 & 2) sensor signals responding to joint kinematics.
+- 5 plantar FSR sensors on shoe sole.
+- Disabled Start/Stop in Manual mode.
+- Zero-scroll desktop dashboard (1366x768 and 1920x1080).
 """
 
 from __future__ import annotations
@@ -409,7 +412,7 @@ DASHBOARD_HTML = """
 
 <script>
 // ============================================================================
-// 1. EXACT SYNTHETIC FORMULAS (PRESERVED FROM PROTOTYPE)
+// 1. EXACT SYNTHETIC SENSOR & KINEMATIC FORMULAS
 // ============================================================================
 function calculate_imu_values(angle_deg) {
   const angle = (angle_deg * Math.PI) / 180.0;
@@ -437,21 +440,41 @@ function calculate_fsr_values(angle_deg) {
   ];
 }
 
-function calculate_extra_sensor_values(angle_deg) {
+function calculate_extra_sensor_values(angle_deg, velocity_deg_s = 0) {
   const angle = (angle_deg * Math.PI) / 180.0;
+  const vel = parseFloat(velocity_deg_s) || 0.0;
+  const abs_vel_norm = Math.min(Math.abs(vel) / 45.0, 1.5); // Normalized velocity factor
+
+  // Joint angle harmonic response (acoustic resonance / joint surface contact proxy)
+  const angle_acoustic = 0.12 * Math.abs(Math.sin(angle * 2.0)) + 0.08 * Math.abs(Math.sin(angle * 3.5));
+
+  // Piezo 1 (Medial Joint Line):
+  // Baseline ~0.16. Dynamically responds to flexion velocity and joint contact.
+  // Larger transient change during active flexion movement.
+  const flexion_bias = vel > 0 ? 0.15 * abs_vel_norm : 0.05 * abs_vel_norm;
+  const piezo1 = 0.16 + 0.38 * abs_vel_norm + angle_acoustic + flexion_bias;
+
+  // Piezo 2 (Patellar / Lateral Joint Line):
+  // Baseline ~0.14. Dynamically responds to extension / return movement.
+  const extension_bias = vel < 0 ? 0.14 * abs_vel_norm : 0.04 * abs_vel_norm;
+  const piezo2 = 0.14 + 0.32 * abs_vel_norm + 0.10 * Math.abs(Math.cos(angle)) + extension_bias;
+
+  // MLX90614 simulated peri-patellar skin temperature (°C)
+  const temperature = 34.5 + 0.8 * Math.abs(Math.sin(angle));
+
   return {
-    piezo1: 0.35 + 0.15 * Math.abs(Math.sin(angle)),
-    piezo2: 0.28 + 0.12 * Math.abs(Math.cos(angle)),
-    temperature: 34.5 + 0.8 * Math.abs(Math.sin(angle))
+    piezo1,
+    piezo2,
+    temperature
   };
 }
 
-function calculate_gait_parameters(angle_deg) {
+function calculate_gait_parameters(angle_deg, velocity_deg_s = 0) {
   const angle = parseFloat(angle_deg);
   const rad = (angle * Math.PI) / 180.0;
-  const angular_velocity = 45.0 * Math.sin(rad);
+  const angular_velocity = Math.abs(velocity_deg_s) > 0.1 ? velocity_deg_s : (45.0 * Math.sin(rad));
   const angular_acceleration = 20.0 * Math.cos(rad);
-  const movement_smoothness = 100.0 - Math.min(Math.abs(angular_acceleration) * 1.5, 100.0);
+  const movement_smoothness = Math.max(0.0, 100.0 - Math.min(Math.abs(angular_acceleration) * 1.5, 100.0));
   const fsr = calculate_fsr_values(angle);
   const total_pressure = fsr.reduce((a, b) => a + b, 0);
   const medial_lateral_ratio = fsr[1] / Math.max(fsr[2], 1e-6);
@@ -473,10 +496,10 @@ function calculate_gait_parameters(angle_deg) {
   };
 }
 
-function calculate_oa_risk(angle_deg) {
-  const gait = calculate_gait_parameters(angle_deg);
+function calculate_oa_risk(angle_deg, velocity_deg_s = 0) {
+  const gait = calculate_gait_parameters(angle_deg, velocity_deg_s);
   const fsr = calculate_fsr_values(angle_deg);
-  const extra = calculate_extra_sensor_values(angle_deg);
+  const extra = calculate_extra_sensor_values(angle_deg, velocity_deg_s);
 
   let rom_component = 0.0;
   if (angle_deg < 95.0) {
@@ -529,20 +552,31 @@ function calculate_oa_risk(angle_deg) {
   };
 }
 
+// Continuous natural gait simulation cycles (reaching ~0-2° extension)
 function compute_trajectory_angle(frame, mode, manual_angle) {
   let angle = manual_angle;
+
   if (mode === "Walking") {
-    angle = 35.0 + 20.0 * Math.sin((2.0 * Math.PI * frame) / 80.0);
+    // Continuous natural gait cycle:
+    // Heel contact (~2°), loading response (~18°), mid stance (~12°), swing peak flexion (~38°), return (~12°), terminal extension (~2°)
+    const t = (frame % 90) / 90.0;
+    const phi = t * 2.0 * Math.PI;
+    // Harmonic Fourier gait trajectory strictly >= 0° and reaching ~2° extension
+    angle = 18.86 
+      - 8.15 * Math.cos(phi) 
+      - 7.78 * Math.sin(phi) 
+      - 7.12 * Math.cos(2.0 * phi) 
+      + 6.79 * Math.sin(2.0 * phi) 
+      - 1.12 * Math.cos(3.0 * phi) 
+      + 0.09 * Math.sin(3.0 * phi);
   } else if (mode === "Sit-to-Stand") {
-    const phase = (frame % 100) / 100.0;
-    if (phase < 0.55) {
-      const t = phase / 0.55;
-      angle = 90.0 - 70.0 * (3 * t * t - 2 * t * t * t);
-    } else {
-      const t = (phase - 0.55) / 0.45;
-      angle = 20.0 + 70.0 * (3 * t * t - 2 * t * t * t);
-    }
+    // Sit-to-Stand: smooth continuous transition from sitting (85°) to straight standing (1.5°), and return
+    const t = (frame % 120) / 120.0;
+    const phi = t * 2.0 * Math.PI;
+    // Infinitely smooth cosine oscillation between 85° (seated) and 1.5° (standing)
+    angle = 43.25 + 41.75 * Math.cos(phi);
   }
+
   return Math.min(Math.max(angle, 0.0), 120.0);
 }
 
@@ -550,23 +584,28 @@ function compute_trajectory_angle(frame, mode, manual_angle) {
 // ============================================================================
 // 2. STATE MANAGEMENT & DOM UPDATERS
 // ============================================================================
-let current_angle = 20.0;
-let manual_angle = 20.0;
+const DEFAULT_ANGLE = 20.0;
+let current_angle = DEFAULT_ANGLE;
+let manual_angle = DEFAULT_ANGLE;
+let last_angle = DEFAULT_ANGLE;
+let current_velocity = 0.0;
 let movement_mode = "Manual";
 let is_running = false;
 let sim_frame = 0;
 let anim_req_id = null;
+let last_input_time = performance.now();
+let slider_decay_timer = null;
 
 function pad(num, w, dec) {
   return num.toFixed(dec).padStart(w, " ");
 }
 
-function updateTelemetryPanels(angle) {
+function updateTelemetryPanels(angle, velocity = 0) {
   const imu = calculate_imu_values(angle);
   const fsr = calculate_fsr_values(angle);
-  const extra = calculate_extra_sensor_values(angle);
-  const gait = calculate_gait_parameters(angle);
-  const risk = calculate_oa_risk(angle);
+  const extra = calculate_extra_sensor_values(angle, velocity);
+  const gait = calculate_gait_parameters(angle, velocity);
+  const risk = calculate_oa_risk(angle, velocity);
 
   // Panel 1: SENSOR DATA
   const sensorHtml =
@@ -669,7 +708,7 @@ function updateControlsState() {
 
 
 // ============================================================================
-// 3. THREE.JS 3D LOWER-LEG MODEL (60 FPS FORWARD KINEMATICS)
+// 3. THREE.JS 3D LOWER-LEG MODEL (BIDIRECTIONAL REAL-TIME KINEMATICS)
 // ============================================================================
 let scene, camera, renderer, controls;
 let shinGroup, gonioLowerArm, gonioArcLine;
@@ -914,7 +953,7 @@ function init3DScene() {
   shinGroup.position.set(0, 0, -THIGH_LEN);
   scene.add(shinGroup);
 
-  // Shin Cylinder
+  // Shin Cylinder (extending along -Z in local shinGroup)
   const shin = createCylinderMesh(SHIN_RAD, SHIN_RAD, SHIN_LEN, 0x2e8b57, 0.80);
   shin.position.set(0, 0, -SHIN_LEN / 2.0);
   shin.rotation.x = Math.PI / 2;
@@ -967,11 +1006,11 @@ function init3DScene() {
 
   // Plantar sole distribution (Heel, Medial Midfoot, Lateral Midfoot, Forefoot, Toe)
   const plantarFSRs = [
-    { label: "FSR 1", name: "Heel", pos: new THREE.Vector3(0.045, 0.0, -0.002) },
-    { label: "FSR 2", name: "Medial", pos: new THREE.Vector3(0.125, 0.055, -0.002) },
-    { label: "FSR 3", name: "Lateral", pos: new THREE.Vector3(0.125, -0.055, -0.002) },
-    { label: "FSR 4", name: "Forefoot", pos: new THREE.Vector3(0.210, 0.035, 0.001) },
-    { label: "FSR 5", name: "Toe", pos: new THREE.Vector3(0.275, 0.0, 0.006) }
+    { label: "FSR 1", pos: new THREE.Vector3(0.045, 0.0, -0.003) },
+    { label: "FSR 2", pos: new THREE.Vector3(0.125, 0.055, -0.003) },
+    { label: "FSR 3", pos: new THREE.Vector3(0.125, -0.055, -0.003) },
+    { label: "FSR 4", pos: new THREE.Vector3(0.210, 0.035, 0.000) },
+    { label: "FSR 5", pos: new THREE.Vector3(0.275, 0.0, 0.005) }
   ];
 
   plantarFSRs.forEach(f => {
@@ -986,7 +1025,7 @@ function init3DScene() {
     shinGroup.add(fLbl);
   });
 
-  // Apply Initial Angle
+  // Apply Initial Reference Angle: 20°
   applyKneeAngle(current_angle);
 
   // Responsive Resize
@@ -1001,6 +1040,9 @@ function applyKneeAngle(angle_deg) {
 
   // 1. Pure 2D Sagittal-plane circular arc rotation around Knee Joint (Y-axis)
   // Negative Y-rotation in Three.js swings the lower leg forward (+X) around (0,0,-THIGH_LEN)
+  // At angle = 0°, leg is vertically straight down.
+  // At angle = 20°, leg is flexed forward in default resting posture.
+  // At angle = 60°, leg is flexed further forward in smooth arc.
   if (shinGroup) {
     shinGroup.rotation.y = -rad;
   }
@@ -1057,17 +1099,31 @@ function renderScene() {
 // ============================================================================
 // 4. USER INTERACTION & ANIMATION CONTROLLER
 // ============================================================================
-function setKneeAngle(angle) {
+function setKneeAngle(angle, velocity = 0) {
   current_angle = parseFloat(angle);
   document.getElementById("slider-label").textContent = `Knee Angle: ${current_angle.toFixed(0)}°`;
   document.getElementById("knee-slider").value = current_angle;
   applyKneeAngle(current_angle);
-  updateTelemetryPanels(current_angle);
+  updateTelemetryPanels(current_angle, velocity);
 }
 
 function onSliderInput(val) {
+  const now = performance.now();
+  const dt = Math.max((now - last_input_time) / 1000.0, 0.016);
+  last_input_time = now;
+
   manual_angle = parseFloat(val);
-  setKneeAngle(manual_angle);
+  const raw_vel = (manual_angle - last_angle) / dt;
+  current_velocity = current_velocity * 0.4 + raw_vel * 0.6;
+  last_angle = manual_angle;
+
+  setKneeAngle(manual_angle, current_velocity);
+
+  if (slider_decay_timer) clearTimeout(slider_decay_timer);
+  slider_decay_timer = setTimeout(() => {
+    current_velocity = 0.0;
+    updateTelemetryPanels(manual_angle, 0.0);
+  }, 100);
 }
 
 function onModeChange(mode) {
@@ -1078,7 +1134,9 @@ function onModeChange(mode) {
       cancelAnimationFrame(anim_req_id);
       anim_req_id = null;
     }
-    setKneeAngle(manual_angle);
+    last_angle = manual_angle;
+    current_velocity = 0.0;
+    setKneeAngle(manual_angle, 0.0);
   }
   updateControlsState();
 }
@@ -1096,6 +1154,8 @@ function onStop() {
     cancelAnimationFrame(anim_req_id);
     anim_req_id = null;
   }
+  current_velocity = 0.0;
+  updateTelemetryPanels(current_angle, 0.0);
   updateControlsState();
 }
 
@@ -1107,32 +1167,43 @@ function onReset() {
   }
   movement_mode = "Manual";
   document.querySelector("input[value='Manual']").checked = true;
-  manual_angle = 20.0;
+  manual_angle = DEFAULT_ANGLE;
+  last_angle = DEFAULT_ANGLE;
+  current_velocity = 0.0;
   sim_frame = 0;
-  setKneeAngle(20.0);
+  setKneeAngle(DEFAULT_ANGLE, 0.0);
   updateControlsState();
 }
 
 function startAnimationLoop() {
   if (anim_req_id) cancelAnimationFrame(anim_req_id);
+  let last_loop_time = performance.now();
 
-  function loop() {
+  function loop(now) {
     if (is_running && movement_mode !== "Manual") {
+      const dt = Math.max((now - last_loop_time) / 1000.0, 0.001);
+      last_loop_time = now;
+
       sim_frame += 1;
       const angle = compute_trajectory_angle(sim_frame, movement_mode, manual_angle);
-      setKneeAngle(angle);
+      const vel = (angle - last_angle) / dt;
+      current_velocity = current_velocity * 0.5 + vel * 0.5;
+      last_angle = angle;
+
+      setKneeAngle(angle, current_velocity);
     }
     if (is_running) {
       anim_req_id = requestAnimationFrame(loop);
     }
   }
+  last_loop_time = performance.now();
   anim_req_id = requestAnimationFrame(loop);
 }
 
 // Initial Setup
 window.onload = () => {
   init3DScene();
-  updateTelemetryPanels(current_angle);
+  updateTelemetryPanels(DEFAULT_ANGLE);
   updateControlsState();
 };
 </script>

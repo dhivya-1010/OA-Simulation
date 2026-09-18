@@ -80,18 +80,24 @@ def calculate_fsr_values(angle_deg: float) -> np.ndarray:
     return np.array([fsr1, fsr2, fsr3, fsr4, fsr5], dtype=float)
 
 
-def calculate_extra_sensor_values(angle_deg: float) -> Dict[str, float]:
+def calculate_extra_sensor_values(angle_deg: float, velocity_deg_s: float = 0.0) -> Dict[str, float]:
     """
     Calculate synthetic acoustic (Piezo 1/2) and joint temperature (MLX90614) values.
+    Dynamically responds to movement velocity and joint flexion kinematics.
     
     Returns:
         Dict with keys 'piezo1' (AU), 'piezo2' (AU), 'temperature' (deg C)
     """
     angle_rad = np.radians(angle_deg)
+    abs_vel_norm = min(abs(float(velocity_deg_s)) / 45.0, 1.5)
 
-    # Piezo acoustic joint emission proxy (vibration / acoustic emission indicator)
-    piezo1 = 0.35 + 0.15 * abs(np.sin(angle_rad))
-    piezo2 = 0.28 + 0.12 * abs(np.cos(angle_rad))
+    angle_acoustic = 0.12 * abs(np.sin(angle_rad * 2.0)) + 0.08 * abs(np.sin(angle_rad * 3.5))
+
+    flexion_bias = 0.15 * abs_vel_norm if velocity_deg_s > 0 else 0.05 * abs_vel_norm
+    piezo1 = 0.16 + 0.38 * abs_vel_norm + angle_acoustic + flexion_bias
+
+    extension_bias = 0.14 * abs_vel_norm if velocity_deg_s < 0 else 0.04 * abs_vel_norm
+    piezo2 = 0.14 + 0.32 * abs_vel_norm + 0.10 * abs(np.cos(angle_rad)) + extension_bias
 
     # MLX90614 simulated peri-patellar skin temperature (°C)
     temperature = 34.5 + 0.8 * abs(np.sin(angle_rad))
@@ -108,31 +114,33 @@ def get_movement_angle(mode: str, frame: int, manual_angle: float = 20.0) -> flo
     Compute current knee flexion angle (degrees) based on movement mode and animation frame.
     
     Modes:
-        - 'Manual': Returns user-selected manual slider angle.
-        - 'Walking': Smooth continuous gait cycle (approx 15° to 55° flexion).
-        - 'Sit-to-Stand': Smooth polynomial transition from sitting (90°) to standing (20°).
+        - 'Manual': Returns user-selected manual slider angle (0° to 120°).
+        - 'Walking': Smooth continuous harmonic Fourier gait cycle reaching ~2° extension and ~38° swing.
+        - 'Sit-to-Stand': Smooth continuous transition between seated (85°) and standing (1.5°).
     """
     if mode == "Manual":
         return float(np.clip(manual_angle, 0.0, 120.0))
 
     elif mode == "Walking":
-        # Smooth knee motion representing standard gait cycle (80 frames per cycle)
-        angle = 35.0 + 20.0 * np.sin(2.0 * np.pi * (frame % 80) / 80.0)
+        # Harmonic Fourier gait curve strictly >= 0° reaching ~2° extension
+        t = (frame % 90) / 90.0
+        phi = t * 2.0 * np.pi
+        angle = (
+            18.86
+            - 8.15 * np.cos(phi)
+            - 7.78 * np.sin(phi)
+            - 7.12 * np.cos(2.0 * phi)
+            + 6.79 * np.sin(2.0 * phi)
+            - 1.12 * np.cos(3.0 * phi)
+            + 0.09 * np.sin(3.0 * phi)
+        )
         return float(np.clip(angle, 0.0, 120.0))
 
     elif mode == "Sit-to-Stand":
-        # Smooth polynomial easing (C1-smooth) for seated to standing transition
-        phase = (frame % 100) / 100.0
-        if phase < 0.55:
-            # Stand-up phase: 90° flexed -> 20° extended
-            t = phase / 0.55
-            smooth_t = 3 * t * t - 2 * t * t * t
-            angle = 90.0 - 70.0 * smooth_t
-        else:
-            # Sit-down phase: 20° extended -> 90° flexed
-            t = (phase - 0.55) / 0.45
-            smooth_t = 3 * t * t - 2 * t * t * t
-            angle = 20.0 + 70.0 * smooth_t
+        # Smooth continuous cosine oscillation between seated (85°) and standing (1.5°)
+        t = (frame % 120) / 120.0
+        phi = t * 2.0 * np.pi
+        angle = 43.25 + 41.75 * np.cos(phi)
         return float(np.clip(angle, 0.0, 120.0))
 
     return float(np.clip(manual_angle, 0.0, 120.0))
