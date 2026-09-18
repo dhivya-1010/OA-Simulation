@@ -5,12 +5,13 @@ Single-screen, fixed-viewport desktop dashboard with real-time, 60 FPS
 continuous joint kinematics and 3D lower-leg simulation.
 
 - Zero-scroll desktop layout (1366x768 and 1920x1080).
-- Butter-smooth real-time slider manipulation without figure flickering or delays.
+- Pure sagittal-plane circular arc forward flexion (reversible).
+- Exactly 5 plantar FSR sensors on bottom shoe sole.
+- Disabled Start/Stop buttons in Manual mode (enabled in Walking/Sit-to-Stand).
 - Preserves 100% of all synthetic sensor formulas, gait analytics, and OA risk heuristics.
 """
 
 from __future__ import annotations
-import json
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -79,7 +80,7 @@ DASHBOARD_HTML = """
     flex-direction: column;
     width: 100vw;
     height: 100vh;
-    padding: 6px 10px 4px 10px;
+    padding: 6px 12px 14px 12px;
   }
   /* Header */
   .dashboard-header {
@@ -122,6 +123,7 @@ DASHBOARD_HTML = """
     flex: 1;
     gap: 10px;
     min-height: 0;
+    margin-bottom: 4px;
   }
   .left-column {
     width: 49%;
@@ -220,20 +222,21 @@ DASHBOARD_HTML = """
     border-radius: 3px;
   }
 
-  /* Controls Panel */
+  /* Controls Panel (Elevated & Compact) */
   .controls-panel {
     background: #ffffff;
     border: 1px solid #cbd5e1;
-    border-radius: 5px;
-    padding: 6px 10px;
+    border-radius: 6px;
+    padding: 8px 12px 10px 12px;
     flex-shrink: 0;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    margin-bottom: 2px;
   }
   .controls-row-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     gap: 8px;
   }
   .mode-selector {
@@ -264,7 +267,7 @@ DASHBOARD_HTML = """
     cursor: pointer;
     transition: all 0.15s ease;
   }
-  .btn:hover {
+  .btn:hover:not(:disabled) {
     background: #e2e8f0;
   }
   .btn-primary {
@@ -272,27 +275,40 @@ DASHBOARD_HTML = """
     color: #ffffff;
     border-color: #0284c7;
   }
-  .btn-primary:hover {
+  .btn-primary:hover:not(:disabled) {
     background: #0369a1;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    background: #f1f5f9 !important;
+    color: #94a3b8 !important;
+    border-color: #e2e8f0 !important;
   }
   .slider-container {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+    margin-top: 2px;
+    margin-bottom: 2px;
   }
   .slider-label {
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     font-weight: 600;
-    color: #334155;
-    min-width: 90px;
+    color: #1e293b;
+    min-width: 95px;
   }
   .range-slider {
     flex: 1;
-    height: 6px;
-    border-radius: 3px;
+    height: 7px;
+    border-radius: 4px;
     outline: none;
     cursor: pointer;
     accent-color: #0284c7;
+  }
+  .range-slider:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   /* 3D Canvas Area */
@@ -358,7 +374,7 @@ DASHBOARD_HTML = """
         </div>
       </div>
 
-      <!-- Controls Panel -->
+      <!-- Controls Panel (Elevated Knee Angle Slider) -->
       <div class="controls-panel">
         <div class="controls-row-top">
           <div class="mode-selector">
@@ -369,8 +385,8 @@ DASHBOARD_HTML = """
           </div>
 
           <div class="buttons-group">
-            <button id="btn-start" class="btn btn-primary" onclick="onStart()">Start</button>
-            <button id="btn-stop" class="btn" onclick="onStop()">Stop</button>
+            <button id="btn-start" class="btn btn-primary" onclick="onStart()" disabled>Start</button>
+            <button id="btn-stop" class="btn" onclick="onStop()" disabled>Stop</button>
             <button id="btn-reset" class="btn" onclick="onReset()">Reset</button>
           </div>
         </div>
@@ -626,7 +642,21 @@ THERMAL SENSOR
   document.getElementById("gait-card").textContent = gaitHtml;
 }
 
-function updateStatusBadge() {
+function updateControlsState() {
+  const btnStart = document.getElementById("btn-start");
+  const btnStop = document.getElementById("btn-stop");
+  const slider = document.getElementById("knee-slider");
+
+  if (movement_mode === "Manual") {
+    btnStart.disabled = true;
+    btnStop.disabled = true;
+    slider.disabled = false;
+  } else {
+    btnStart.disabled = false;
+    btnStop.disabled = false;
+    slider.disabled = true;
+  }
+
   const badge = document.getElementById("status-badge");
   if (is_running) {
     badge.className = "status-badge status-active";
@@ -639,7 +669,7 @@ function updateStatusBadge() {
 
 
 // ============================================================================
-// 3. THREE.JS 3D LOWER-LEG MODEL (60 FPS CLIENT-SIDE SCENE)
+// 3. THREE.JS 3D LOWER-LEG MODEL (60 FPS FORWARD KINEMATICS)
 // ============================================================================
 let scene, camera, renderer, controls;
 let shinGroup, gonioLowerArm, gonioArcLine;
@@ -929,26 +959,30 @@ function init3DScene() {
   shoeLbl.position.set(shoeStartRel.x + SHOE_LEN * 0.55, shoeStartRel.y, shoeStartRel.z - 0.04);
   shinGroup.add(shoeLbl);
 
-  // 5 Plantar FSR Sensors
-  const fsrGeo = new THREE.SphereGeometry(0.011, 14, 14);
+  // --------------------------------------------------------------------------
+  // EXACTLY 5 PLANTAR FSR SENSORS (ON BOTTOM SURFACE OF SHOE SOLE)
+  // --------------------------------------------------------------------------
   const fsrMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+  const fsrGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.004, 16);
 
-  const fsrOffsets = [
-    { label: "FSR 1", pos: new THREE.Vector3(0.045, 0.0, 0.005) },
-    { label: "FSR 2", pos: new THREE.Vector3(0.115, 0.045, 0.005) },
-    { label: "FSR 3", pos: new THREE.Vector3(0.115, -0.045, 0.005) },
-    { label: "FSR 4", pos: new THREE.Vector3(0.205, 0.045, 0.008) },
-    { label: "FSR 5", pos: new THREE.Vector3(0.265, 0.0, 0.015) }
+  // Plantar sole distribution (Heel, Medial Midfoot, Lateral Midfoot, Forefoot, Toe)
+  const plantarFSRs = [
+    { label: "FSR 1", name: "Heel", pos: new THREE.Vector3(0.045, 0.0, -0.002) },
+    { label: "FSR 2", name: "Medial", pos: new THREE.Vector3(0.125, 0.055, -0.002) },
+    { label: "FSR 3", name: "Lateral", pos: new THREE.Vector3(0.125, -0.055, -0.002) },
+    { label: "FSR 4", name: "Forefoot", pos: new THREE.Vector3(0.210, 0.035, 0.001) },
+    { label: "FSR 5", name: "Toe", pos: new THREE.Vector3(0.275, 0.0, 0.006) }
   ];
 
-  fsrOffsets.forEach(f => {
+  plantarFSRs.forEach(f => {
     const fsrMesh = new THREE.Mesh(fsrGeo, fsrMat);
+    fsrMesh.rotation.x = Math.PI / 2;
     const p = new THREE.Vector3().addVectors(shoeStartRel, f.pos);
     fsrMesh.position.copy(p);
     shinGroup.add(fsrMesh);
 
     const fLbl = createTextSprite(f.label, 18, "#dc2626");
-    fLbl.position.set(p.x, p.y + 0.025, p.z + 0.015);
+    fLbl.position.set(p.x, p.y, p.z - 0.022);
     shinGroup.add(fLbl);
   });
 
@@ -965,12 +999,13 @@ function init3DScene() {
 function applyKneeAngle(angle_deg) {
   const rad = (angle_deg * Math.PI) / 180.0;
 
-  // 1. Rotate Shin Group in Sagittal Plane (around Y-axis)
+  // 1. Pure 2D Sagittal-plane circular arc rotation around Knee Joint (Y-axis)
+  // Negative Y-rotation in Three.js swings the lower leg forward (+X) around (0,0,-THIGH_LEN)
   if (shinGroup) {
-    shinGroup.rotation.y = rad;
+    shinGroup.rotation.y = -rad;
   }
 
-  // 2. Update Goniometer Lower Arm
+  // 2. Goniometer Lower Arm (follows same forward rotational arc)
   if (gonioLowerArm) {
     const gonioPivotPos = new THREE.Vector3(0.0, -0.135, -THIGH_LEN);
     const endPos = new THREE.Vector3(
@@ -981,7 +1016,7 @@ function applyKneeAngle(angle_deg) {
     gonioLowerArm.geometry.setFromPoints([gonioPivotPos, endPos]);
   }
 
-  // 3. Update Goniometer Angle Arc
+  // 3. Goniometer Angle Arc (arc in XZ plane from -PI/2 to -PI/2 + rad)
   if (gonioArcLine) {
     const gonioPivotPos = new THREE.Vector3(0.0, -0.135, -THIGH_LEN);
     const arcPoints = [];
@@ -1020,7 +1055,7 @@ function renderScene() {
 
 
 // ============================================================================
-// 4. CONTINUOUS USER INTERACTION & ANIMATION ENGINE
+// 4. USER INTERACTION & ANIMATION CONTROLLER
 // ============================================================================
 function setKneeAngle(angle) {
   current_angle = parseFloat(angle);
@@ -1037,43 +1072,45 @@ function onSliderInput(val) {
 
 function onModeChange(mode) {
   movement_mode = mode;
-  const slider = document.getElementById("knee-slider");
   if (mode === "Manual") {
     is_running = false;
-    slider.disabled = false;
-    document.getElementById("slider-label").textContent = `Knee Angle: ${manual_angle.toFixed(0)}°`;
+    if (anim_req_id) {
+      cancelAnimationFrame(anim_req_id);
+      anim_req_id = null;
+    }
     setKneeAngle(manual_angle);
-  } else {
-    slider.disabled = true;
   }
-  updateStatusBadge();
+  updateControlsState();
 }
 
 function onStart() {
-  if (movement_mode === "Manual") {
-    movement_mode = "Walking";
-    document.querySelector("input[value='Walking']").checked = true;
-    document.getElementById("knee-slider").disabled = true;
-  }
+  if (movement_mode === "Manual") return;
   is_running = true;
-  updateStatusBadge();
+  updateControlsState();
   startAnimationLoop();
 }
 
 function onStop() {
   is_running = false;
-  updateStatusBadge();
+  if (anim_req_id) {
+    cancelAnimationFrame(anim_req_id);
+    anim_req_id = null;
+  }
+  updateControlsState();
 }
 
 function onReset() {
   is_running = false;
+  if (anim_req_id) {
+    cancelAnimationFrame(anim_req_id);
+    anim_req_id = null;
+  }
   movement_mode = "Manual";
   document.querySelector("input[value='Manual']").checked = true;
-  document.getElementById("knee-slider").disabled = false;
   manual_angle = 20.0;
   sim_frame = 0;
   setKneeAngle(20.0);
-  updateStatusBadge();
+  updateControlsState();
 }
 
 function startAnimationLoop() {
@@ -1096,7 +1133,7 @@ function startAnimationLoop() {
 window.onload = () => {
   init3DScene();
   updateTelemetryPanels(current_angle);
-  updateStatusBadge();
+  updateControlsState();
 };
 </script>
 
@@ -1105,4 +1142,4 @@ window.onload = () => {
 """
 
 # Render embedded full-screen dashboard component
-components.html(DASHBOARD_HTML, height=720, scrolling=False)
+components.html(DASHBOARD_HTML, height=700, scrolling=False)
