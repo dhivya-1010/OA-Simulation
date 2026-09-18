@@ -1,6 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.widgets import Slider
+from matplotlib.widgets import Slider, RadioButtons, Button
 
 
 # ============================================================
@@ -1419,6 +1419,28 @@ def draw_gait_panel(fig, angle_deg):
 
 
 # ============================================================
+# GAIT SIMULATION CONTROL PANEL
+# ============================================================
+
+def draw_gait_controls(fig, angle_deg):
+
+    panel_text = (
+        "GAIT SIMULATION\n\n"
+        f"Knee Angle: {angle_deg:.0f}°"
+    )
+
+    fig.text(
+        0.205,
+        0.305,
+        panel_text,
+        fontsize=8.0,
+        family="monospace",
+        verticalalignment="top",
+        fontweight="bold"
+    )
+
+
+# ============================================================
 # CREATE FIGURE
 # ============================================================
 
@@ -1457,6 +1479,11 @@ draw_sensor_panel(
 )
 
 draw_gait_panel(
+    fig,
+    knee_angle_deg
+)
+
+draw_gait_controls(
     fig,
     knee_angle_deg
 )
@@ -1520,6 +1547,68 @@ angle_slider = Slider(
     valstep=1
 )
 
+# ------------------------------------------------------------
+# GAIT MODE SELECTOR
+# ------------------------------------------------------------
+
+mode_ax = fig.add_axes([
+    0.205,
+    0.185,
+    0.105,
+    0.095
+])
+
+mode_radio = RadioButtons(
+    mode_ax,
+    ("Manual", "Walking", "Sit-to-Stand"),
+    active=0
+)
+for label in mode_radio.labels:
+    label.set_fontsize(7.0)
+
+mode_ax.set_title(
+    "Movement Mode",
+    fontsize=7.5,
+    loc="left",
+    pad=2
+)
+
+
+# ------------------------------------------------------------
+# RESET BUTTON
+# ------------------------------------------------------------
+
+reset_ax = fig.add_axes([
+    0.205,
+    0.145,
+    0.075,
+    0.026
+])
+
+reset_button = Button(
+    reset_ax,
+    "Reset"
+)
+
+
+# Current movement mode.
+movement_mode = "Manual"
+
+
+def update_mode(label):
+    global movement_mode
+    movement_mode = label
+
+
+def reset_simulation(event):
+    angle_slider.set_val(knee_angle_deg)
+    mode_radio.set_active(0)
+
+
+mode_radio.on_clicked(update_mode)
+reset_button.on_clicked(reset_simulation)
+
+
 
 # ============================================================
 # SLIDER UPDATE
@@ -1573,9 +1662,16 @@ def update(val):
         pad=18
     )
 
-    # Remove old sensor panel
+    # Remove only the dynamic sensor/gait text panels.
+    # Keep the GAIT SIMULATION control panel and widget controls.
     for text_obj in fig.texts[:]:
         text_obj.remove()
+
+    # Re-add the fixed control-panel title/value.
+    draw_gait_controls(
+        fig,
+        angle
+    )
 
     # Update sensor values
     draw_sensor_panel(
