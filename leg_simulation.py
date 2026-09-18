@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
 from matplotlib.widgets import Slider, RadioButtons, Button
 
 
@@ -1440,6 +1441,58 @@ def draw_gait_controls(fig, angle_deg):
     )
 
 
+# ------------------------------------------------------------
+# MODE STATE
+# ------------------------------------------------------------
+
+movement_mode = "Manual"
+animation_running = False
+animation = None
+
+
+def update_mode(label):
+    global movement_mode
+    movement_mode = label
+
+    # Manual mode returns control to the slider.
+    if label == "Manual":
+        try:
+            angle_slider.eventson = True
+        except NameError:
+            pass
+
+
+def start_simulation(event):
+    global animation_running
+
+    if movement_mode == "Manual":
+        return
+
+    animation_running = True
+    if animation is not None:
+        animation.event_source.start()
+
+
+def stop_simulation(event):
+    global animation_running
+
+    animation_running = False
+    if animation is not None:
+        animation.event_source.stop()
+
+
+def reset_simulation(event):
+    global animation_running
+
+    animation_running = False
+
+    if animation is not None:
+        animation.event_source.stop()
+
+    mode_radio.set_active(0)
+    angle_slider.set_val(knee_angle_deg)
+
+
 # ============================================================
 # CREATE FIGURE
 # ============================================================
@@ -1479,6 +1532,11 @@ draw_sensor_panel(
 )
 
 draw_gait_panel(
+    fig,
+    knee_angle_deg
+)
+
+draw_gait_controls(
     fig,
     knee_angle_deg
 )
@@ -1563,51 +1621,87 @@ mode_radio = RadioButtons(
     ("Manual", "Walking", "Sit-to-Stand"),
     active=0
 )
+
 for label in mode_radio.labels:
     label.set_fontsize(7.0)
 
 mode_ax.set_title(
     "Movement Mode",
-    fontsize=7.5,
+    fontsize=7.0,
     loc="left",
     pad=2
 )
 
 
 # ------------------------------------------------------------
-# RESET BUTTON
+# START / STOP / RESET
 # ------------------------------------------------------------
 
-reset_ax = fig.add_axes([
+start_ax = fig.add_axes([
     0.205,
     0.145,
-    0.075,
+    0.060,
     0.026
 ])
 
-reset_button = Button(
-    reset_ax,
-    "Reset"
-)
+stop_ax = fig.add_axes([
+    0.270,
+    0.145,
+    0.060,
+    0.026
+])
 
+reset_ax = fig.add_axes([
+    0.205,
+    0.112,
+    0.125,
+    0.026
+])
 
-# Current movement mode.
-movement_mode = "Manual"
-
-
-def update_mode(label):
-    global movement_mode
-    movement_mode = label
-
-
-def reset_simulation(event):
-    angle_slider.set_val(knee_angle_deg)
-    mode_radio.set_active(0)
-
+start_button = Button(start_ax, "Start")
+stop_button = Button(stop_ax, "Stop")
+reset_button = Button(reset_ax, "Reset")
 
 mode_radio.on_clicked(update_mode)
+start_button.on_clicked(start_simulation)
+stop_button.on_clicked(stop_simulation)
 reset_button.on_clicked(reset_simulation)
 
+
+# ============================================================
+# AUTOMATIC GAIT SIMULATION
+# ============================================================
+
+simulation_frame = 0
+
+
+def simulation_step(frame):
+
+    global simulation_frame
+
+    if movement_mode == "Walking":
+        # Smooth knee motion representing one simplified gait cycle.
+        # Range: approximately 15° to 55°.
+        angle = 35.0 + 20.0 * np.sin(
+            2.0 * np.pi * frame / 80.0
+        )
+
+    elif movement_mode == "Sit-to-Stand":
+        # Smooth transition from a flexed sitting position
+        # toward standing, then repeat.
+        phase = (frame % 100) / 100.0
+
+        if phase < 0.55:
+            t = phase / 0.55
+            angle = 90.0 - 70.0 * (3*t*t - 2*t*t*t)
+        else:
+            t = (phase - 0.55) / 0.45
+            angle = 20.0 + 70.0 * (3*t*t - 2*t*t*t)
+
+    else:
+        return
+
+    angle_slider.set_val(float(np.clip(angle, 0.0, 120.0)))
 
 
 # ============================================================
@@ -1688,6 +1782,21 @@ def update(val):
 
 
 angle_slider.on_changed(update)
+
+# ------------------------------------------------------------
+# ANIMATION TIMER
+# ------------------------------------------------------------
+
+animation = FuncAnimation(
+    fig,
+    simulation_step,
+    interval=50,
+    blit=False,
+    cache_frame_data=False
+)
+
+animation.event_source.stop()
+
 
 
 # ============================================================
