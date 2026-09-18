@@ -1388,6 +1388,152 @@ def calculate_gait_parameters(angle_deg):
 
 
 # ============================================================
+# OA RISK ENGINE - DEMONSTRATION
+# ============================================================
+
+def calculate_oa_risk(angle_deg):
+    """
+    Demonstration-only risk engine.
+
+    IMPORTANT:
+    The score is a software prototype using synthetic sensor data.
+    It is NOT a clinical diagnostic model and the thresholds require
+    validation with clinically labelled data before real-world use.
+    """
+
+    gait = calculate_gait_parameters(angle_deg)
+    fsr = calculate_fsr_values(angle_deg)
+    extra = calculate_extra_sensor_values(angle_deg)
+
+    # --------------------------------------------------------
+    # 1. Stiffness / ROM proxy
+    # Proposal threshold: <105 deg indicates a stiffness marker.
+    # --------------------------------------------------------
+
+    if angle_deg < 95:
+        rom_component = 40.0
+    elif angle_deg < 105:
+        rom_component = 25.0
+    else:
+        rom_component = 0.0
+
+    # --------------------------------------------------------
+    # 2. Plantar pressure asymmetry proxy
+    # --------------------------------------------------------
+
+    medial = fsr[1]
+    lateral = fsr[2]
+
+    pressure_asymmetry = (
+        abs(medial - lateral)
+        / max((medial + lateral) / 2.0, 1e-6)
+        * 100.0
+    )
+
+    if pressure_asymmetry > 10.0:
+        pressure_component = 30.0
+    elif pressure_asymmetry > 6.0:
+        pressure_component = 18.0
+    else:
+        pressure_component = 0.0
+
+    # --------------------------------------------------------
+    # 3. Movement smoothness proxy
+    # --------------------------------------------------------
+
+    smoothness_component = (
+        max(0.0, 80.0 - gait["movement_smoothness"])
+        / 80.0
+        * 20.0
+    )
+
+    # --------------------------------------------------------
+    # 4. Acoustic + thermal demonstration contribution
+    # --------------------------------------------------------
+
+    acoustic_level = (
+        extra["piezo1"] + extra["piezo2"]
+    ) / 2.0
+
+    acoustic_component = np.clip(
+        (acoustic_level - 0.30) / 0.20 * 5.0,
+        0.0,
+        5.0
+    )
+
+    thermal_component = np.clip(
+        (extra["temperature"] - 35.0) / 1.5 * 5.0,
+        0.0,
+        5.0
+    )
+
+    score = (
+        rom_component
+        + pressure_component
+        + smoothness_component
+        + acoustic_component
+        + thermal_component
+    )
+
+    score = float(np.clip(score, 0.0, 100.0))
+
+    if score < 30.0:
+        level = "LOW"
+    elif score <= 65.0:
+        level = "MODERATE"
+    else:
+        level = "HIGH"
+
+    return {
+        "score": score,
+        "level": level,
+        "rom_component": rom_component,
+        "pressure_component": pressure_component,
+        "smoothness_component": smoothness_component,
+        "acoustic_component": float(acoustic_component),
+        "thermal_component": float(thermal_component),
+        "pressure_asymmetry": pressure_asymmetry
+    }
+
+
+# ============================================================
+# OA RISK PANEL
+# ============================================================
+
+def draw_risk_panel(fig, angle_deg):
+
+    r = calculate_oa_risk(angle_deg)
+
+    text = (
+        "OA RISK ASSESSMENT  [DEMO]\n"
+        f"  Risk Score : {r['score']:5.1f} / 100\n"
+        f"  Risk Level : {r['level']}\n\n"
+        "  CONTRIBUTIONS\n"
+        f"  ROM/Stiffness       : {r['rom_component']:5.1f}\n"
+        f"  Pressure Asymmetry  : {r['pressure_component']:5.1f}\n"
+        f"  Movement Smoothness : {r['smoothness_component']:5.1f}\n"
+        f"  Acoustic Proxy      : {r['acoustic_component']:5.1f}\n"
+        f"  Thermal Proxy       : {r['thermal_component']:5.1f}\n\n"
+        "  Screening aid only — not a diagnosis."
+    )
+
+    fig.text(
+        0.018,
+        0.455,
+        text,
+        fontsize=6.8,
+        family="monospace",
+        verticalalignment="top",
+        bbox=dict(
+            boxstyle="round,pad=0.35",
+            facecolor="white",
+            edgecolor="black",
+            linewidth=0.8
+        )
+    )
+
+
+# ============================================================
 # DERIVED GAIT PARAMETER PANEL
 # ============================================================
 
@@ -1536,7 +1682,7 @@ draw_gait_panel(
     knee_angle_deg
 )
 
-draw_gait_controls(
+draw_risk_panel(
     fig,
     knee_angle_deg
 )
@@ -1774,6 +1920,11 @@ def update(val):
     )
 
     draw_gait_panel(
+        fig,
+        angle
+    )
+
+    draw_risk_panel(
         fig,
         angle
     )
