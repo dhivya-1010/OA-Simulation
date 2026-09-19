@@ -1568,10 +1568,11 @@ function init3DScene() {
   thighClip.position.set(0.006, -0.090, -0.330);
   thighGroup.add(thighClip);
 
-  // Posterior Thigh Spine (Vertical back harness as seen in Posterior View)
-  const thighPostSpineGeo = new THREE.BoxGeometry(0.014, 0.003, 0.16);
+  // POSTERIOR BACK STRAP — wide, flat webbing (rear of thigh).
+  // Runs from the thigh cuff down to the knee sleeve; lateral side strap is untouched.
+  const thighPostSpineGeo = new THREE.BoxGeometry(0.038, 0.006, 0.23);
   const thighPostSpine = new THREE.Mesh(thighPostSpineGeo, wearableBlackMat);
-  thighPostSpine.position.set(-0.088, 0.0, -0.30);
+  thighPostSpine.position.set(-0.088, 0.0, -0.335);
   thighGroup.add(thighPostSpine);
 
   // ==========================================================================
@@ -1763,10 +1764,12 @@ function init3DScene() {
   shinClip4.position.set(0.014, -0.055, -0.395);
   shinGroup.add(shinClip4);
 
-  // Posterior Shin Spine (Vertical back harness connecting knee to heel)
-  const shinPostSpineGeo = new THREE.BoxGeometry(0.014, 0.003, 0.26);
+  // POSTERIOR BACK STRAP — wide, flat webbing (rear of shin).
+  // Starts at the knee hinge and continues down to the ankle/shoe heel connection.
+  // This is separate from the lateral side strap, which remains unchanged.
+  const shinPostSpineGeo = new THREE.BoxGeometry(0.038, 0.006, 0.43);
   const shinPostSpine = new THREE.Mesh(shinPostSpineGeo, wearableBlackMat);
-  shinPostSpine.position.set(-0.072, 0.0, -0.18);
+  shinPostSpine.position.set(-0.072, 0.0, -0.215);
   shinGroup.add(shinPostSpine);
 
   // 5. Human Foot & Wearable Athletic Assessment Shoe Group
