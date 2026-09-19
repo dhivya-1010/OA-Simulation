@@ -63,6 +63,7 @@ DASHBOARD_HTML = """
 <title>OsteoSense Dashboard</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <style>
   * {
     box-sizing: border-box;
@@ -974,38 +975,58 @@ function createRealisticShinMesh(skinMaterial) {
 function createRealisticFootAndShoe(skinMaterial) {
   const footGroup = new THREE.Group();
 
-  const nx = 26, ny = 18;
   const footLen = 0.31;
   const footWidth = 0.118;
   const xStart = -0.06;
 
-  // 1. Anatomical Human Foot Mesh
+  // Refined parametric curves for shoe anatomy
+  const getShoeWidth = (u) => {
+    let w = 0;
+    if (u < 0.05) w = 0.55 * Math.sqrt(u / 0.05); 
+    else if (u < 0.2) w = 0.55 + 0.1 * Math.sin((u - 0.05) / 0.15 * Math.PI / 2); 
+    else if (u < 0.45) w = 0.65 - 0.15 * Math.sin((u - 0.2) / 0.25 * Math.PI / 2); 
+    else if (u < 0.75) w = 0.5 + 0.5 * Math.sin((u - 0.45) / 0.3 * Math.PI / 2); 
+    else if (u < 0.95) w = 1.0 - 0.5 * Math.pow((u - 0.75) / 0.2, 2);
+    else w = 0.5 * Math.sqrt(Math.max(0, 1.0 - u) / 0.05); 
+    return w;
+  };
+
+  const getToeSpring = (u) => u < 0.6 ? 0 : 0.045 * Math.pow((u - 0.6) / 0.4, 2.5);
+  const getHeelDrop = (u) => u < 0.4 ? 0.0 : 0.015 * ((u - 0.4) / 0.6);
+
+  // 1. Anatomical Human Foot Mesh (Inside the shoe)
   const footGeo = new THREE.BufferGeometry();
   const footPos = [];
   const footIndices = [];
+  const nx = 40, ny = 24;
 
   for (let i = 0; i < nx; i++) {
     const u = i / (nx - 1);
     const x = xStart + u * footLen;
-    const wFactor = 0.68 + 0.35 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.16 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
-    const localW = footWidth * wFactor;
-    const archU = Math.exp(-Math.pow((u - 0.42) / 0.18, 2));
+    const localW = footWidth * getShoeWidth(u) * 0.85; 
 
-    const dorsumZ = 0.084 * (1.0 - 0.68 * Math.pow(u, 1.1));
-    const toeSpring = 0.016 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
+    let topZ = 0.05;
+    if (u < 0.25) topZ = 0.08 + 0.03 * (1 - Math.pow(u * 4 - 1, 2)); 
+    else if (u < 0.8) topZ = 0.11 - 0.065 * ((u - 0.25) / 0.55); 
+    else topZ = 0.045 - 0.03 * Math.pow((u - 0.8) * 5, 2);
+
+    const botZ = -0.015 + getToeSpring(u) - getHeelDrop(u);
+    
+    // Smoothly cap the ends of the foot
+    if (u < 0.05) topZ = botZ + (topZ - botZ) * Math.sqrt(u / 0.05);
+    if (u > 0.95) topZ = botZ + (topZ - botZ) * Math.sqrt((1.0 - u) / 0.05);
+
+    const archU = Math.exp(-Math.pow((u - 0.42) / 0.15, 2));
 
     for (let j = 0; j < ny; j++) {
       const v = j / (ny - 1);
-      const y = (v - 0.5) * localW;
-      const medialArch = archU * Math.max(0.0, v - 0.35) * 0.018;
-      const zTop = dorsumZ + toeSpring;
-      const zBot = -0.018 + medialArch + toeSpring;
-
-      const r = localW / 2.0;
-      const normY = Math.abs(y) / (r + 1e-6);
-      const sideCurve = Math.sqrt(Math.max(0.0, 1.0 - Math.pow(normY, 2)));
-
-      const z = zBot + (zTop - zBot) * sideCurve;
+      const normY = (v - 0.5) * 2.0; 
+      const y = normY * localW / 2.0;
+      
+      const arch = archU * Math.max(0.0, v - 0.35) * 0.025;
+      const sideCurve = Math.sqrt(Math.max(0.0, 1.0 - Math.pow(Math.abs(normY), 2)));
+      
+      const z = botZ + arch + (topZ - botZ - arch) * sideCurve;
       footPos.push(x, y, z);
     }
   }
@@ -1029,141 +1050,61 @@ function createRealisticFootAndShoe(skinMaterial) {
   footMesh.position.set(0.03, 0.0, -0.485);
   footGroup.add(footMesh);
 
-  // 2. Athletic Sneaker Upper (Dark mesh with sports contour)
-  const upperGeo = new THREE.BufferGeometry();
-  const upPos = [];
-  const upIndices = [];
+  // 2. High-Fidelity 3D Shoe Model (Loaded via GLTFLoader)
+  const loader = new THREE.GLTFLoader();
+  loader.load('/app/static/shoe.glb', function(gltf) {
+    const originalShoe = gltf.scene;
+    
+    // 1. Get world bounding box of the loaded scene
+    const box = new THREE.Box3().setFromObject(originalShoe);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    
+    // 2. Create inner wrapper to apply the negative center offset
+    const innerWrapper = new THREE.Group();
+    innerWrapper.add(originalShoe);
+    innerWrapper.position.set(-center.x, -center.y, -center.z);
+    
+    // 3. Create outer wrapper to apply rotation, scaling, and final positioning
+    const shoeWrapper = new THREE.Group();
+    shoeWrapper.add(innerWrapper);
+    
+    // 4. Scale the wrapper so the shoe length matches targetLen
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const targetLen = footLen * 1.15; // 15% larger than foot to wrap it
+    const scale = targetLen / maxDim;
+    shoeWrapper.scale.set(scale, scale, scale);
+    
+    // 5. Rotate the wrapper
+    // The GLTF shoe was facing left (-X) when rotation was (PI/2, PI/2, 0).
+    // To face right (+X), we use rotation.y = -Math.PI / 2.
+    shoeWrapper.rotation.x = Math.PI / 2;
+    shoeWrapper.rotation.y = -Math.PI / 2;
+    
+    // 6. Position the wrapper
+    // The foot goes from xStart = -0.06 to xStart + footLen = 0.25.
+    // The center of the foot is X = 0.095.
+    shoeWrapper.position.x = 0.12; // Shift slightly forward to align toe
+    shoeWrapper.position.y = 0.0;
+    
+    // Align bottom of shoe with Z = -0.52 (slightly below the foot mesh botZ -0.50)
+    // After rotation.x = PI/2, the local Y axis maps to the world Z axis.
+    shoeWrapper.position.z = -0.52 + (size.y / 2) * scale;
+    
+    footGroup.add(shoeWrapper);
+  }, undefined, function(error) {
+    console.error("Failed to load shoe GLB:", error);
+  });
 
-  for (let i = 0; i < nx; i++) {
-    const u = i / (nx - 1);
-    const x = xStart + u * footLen;
-    const wFactor = 0.72 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.12 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
-    const localW = (footWidth + 0.016) * wFactor;
-    const dorsumZ = 0.088 * (1.0 - 0.66 * Math.pow(u, 1.1));
-    const toeSpring = 0.018 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
-
-    for (let j = 0; j < ny; j++) {
-      const v = j / (ny - 1);
-      const y = (v - 0.5) * localW;
-      const zTop = dorsumZ + toeSpring + 0.003;
-      const zBot = -0.014 + toeSpring;
-      const r = localW / 2.0;
-      const normY = Math.abs(y) / (r + 1e-6);
-      const sideCurve = Math.sqrt(Math.max(0.0, 1.0 - Math.pow(normY, 2)));
-      const z = zBot + (zTop - zBot) * sideCurve;
-      upPos.push(x, y, z);
-    }
-  }
-
-  for (let i = 0; i < nx - 1; i++) {
-    for (let j = 0; j < ny - 1; j++) {
-      const a = i * ny + j;
-      const b = (i + 1) * ny + j;
-      const c = (i + 1) * ny + (j + 1);
-      const d = i * ny + (j + 1);
-      upIndices.push(a, b, d);
-      upIndices.push(b, c, d);
-    }
-  }
-
-  upperGeo.setAttribute("position", new THREE.Float32BufferAttribute(upPos, 3));
-  upperGeo.setIndex(upIndices);
-  upperGeo.computeVertexNormals();
-
-  const upperMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, side: THREE.DoubleSide });
-  const upperMesh = new THREE.Mesh(upperGeo, upperMat);
-  upperMesh.position.set(0.03, 0.0, -0.485);
-  footGroup.add(upperMesh);
-
-  // 3. Athletic Sneaker Midsole (White EVA Cushioning Foam Layer)
-  const midsoleGeo = new THREE.BufferGeometry();
-  const midPos = [];
-  const midIndices = [];
-
-  for (let i = 0; i < nx; i++) {
-    const u = i / (nx - 1);
-    const x = xStart + u * footLen;
-    const wFactor = 0.76 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.10 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
-    const localW = (footWidth + 0.022) * wFactor;
-    const toeSpring = 0.018 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
-
-    for (let j = 0; j < ny; j++) {
-      const v = j / (ny - 1);
-      const y = (v - 0.5) * localW;
-      const zMid = -0.018 + toeSpring;
-      midPos.push(x, y, zMid);
-    }
-  }
-
-  for (let i = 0; i < nx - 1; i++) {
-    for (let j = 0; j < ny - 1; j++) {
-      const a = i * ny + j;
-      const b = (i + 1) * ny + j;
-      const c = (i + 1) * ny + (j + 1);
-      const d = i * ny + (j + 1);
-      midIndices.push(a, b, d);
-      midIndices.push(b, c, d);
-    }
-  }
-
-  midsoleGeo.setAttribute("position", new THREE.Float32BufferAttribute(midPos, 3));
-  midsoleGeo.setIndex(midIndices);
-  midsoleGeo.computeVertexNormals();
-
-  const midsoleMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.60, side: THREE.DoubleSide });
-  const midsoleMesh = new THREE.Mesh(midsoleGeo, midsoleMat);
-  midsoleMesh.position.set(0.03, 0.0, -0.485);
-  footGroup.add(midsoleMesh);
-
-  // 4. Athletic Sneaker Outsole (Dark rubber tread sole)
-  const shoeSoleGeo = new THREE.BufferGeometry();
-  const solePos = [];
-  const soleIndices = [];
-
-  for (let i = 0; i < nx; i++) {
-    const u = i / (nx - 1);
-    const x = xStart + u * footLen;
-    const wFactor = 0.74 + 0.36 * Math.sin(Math.PI * Math.min(u * 1.3, 1.0)) - 0.12 * Math.pow(Math.max(0.0, (u - 0.75) / 0.25), 2);
-    const localW = (footWidth + 0.020) * wFactor;
-    const toeSpring = 0.018 * Math.pow(Math.max(0.0, (u - 0.78) / 0.22), 2);
-
-    for (let j = 0; j < ny; j++) {
-      const v = j / (ny - 1);
-      const y = (v - 0.5) * localW;
-      const zSole = -0.026 + toeSpring;
-      solePos.push(x, y, zSole);
-    }
-  }
-
-  for (let i = 0; i < nx - 1; i++) {
-    for (let j = 0; j < ny - 1; j++) {
-      const a = i * ny + j;
-      const b = (i + 1) * ny + j;
-      const c = (i + 1) * ny + (j + 1);
-      const d = i * ny + (j + 1);
-      soleIndices.push(a, b, d);
-      soleIndices.push(b, c, d);
-    }
-  }
-
-  shoeSoleGeo.setAttribute("position", new THREE.Float32BufferAttribute(solePos, 3));
-  shoeSoleGeo.setIndex(soleIndices);
-  shoeSoleGeo.computeVertexNormals();
-
-  const soleMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.85, side: THREE.DoubleSide });
-  const soleMesh = new THREE.Mesh(shoeSoleGeo, soleMat);
-  soleMesh.position.set(0.03, 0.0, -0.485);
-  footGroup.add(soleMesh);
-
-  // 5. Padded Heel Counter & Instep Collar Wrap
-  const collarGeo = new THREE.CylinderGeometry(0.052, 0.056, 0.052, 24, 1, true, -Math.PI / 2, Math.PI);
+  // 3. Padded Heel Counter & Instep Collar Wrap (Keeping this as an ankle strap)
+  const collarGeo = new THREE.CylinderGeometry(0.048, 0.052, 0.052, 24, 1, true, -Math.PI / 2, Math.PI);
   const collarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.70, side: THREE.DoubleSide });
   const collarMesh = new THREE.Mesh(collarGeo, collarMat);
   collarMesh.position.set(0.015, 0.0, -0.470);
   collarMesh.rotation.y = Math.PI / 2;
   footGroup.add(collarMesh);
 
-  // 6. Rear Ankle Cable Connector Clip (connecting to spine harness)
+  // 4. Rear Ankle Cable Connector Clip
   const clipGeo = new THREE.BoxGeometry(0.016, 0.012, 0.018);
   const clipMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.40 });
   const clipMesh = new THREE.Mesh(clipGeo, clipMat);
