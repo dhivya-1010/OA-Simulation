@@ -1775,17 +1775,21 @@ function init3DScene() {
 function applyKneeAngle(angle_deg) {
   const rad = (angle_deg * Math.PI) / 180.0;
 
-  // 1. Natural Sagittal-plane rotation around Knee Joint (Y-axis)
+  // Anatomical convention in this scene: +X is anterior (kneecap/front),
+  // and the leg extends down the -Z axis. Positive knee flexion must move
+  // the shin posteriorly (-X), not forward through the kneecap.
+  // Rotating the shin by +rad about Y maps its downward vector toward -X.
   if (shinGroup) {
-    shinGroup.rotation.y = -rad;
+    shinGroup.rotation.y = rad;
   }
 
-  // 2. Anatomical compensatory ankle stance rotation: keeps shoe sole flat and grounded
+  // Counter-rotate only the foot at the ankle so the shoe keeps a neutral
+  // pitch while the lower leg flexes around the knee.
   if (footGroup) {
-    footGroup.rotation.y = rad;
+    footGroup.rotation.y = -rad;
   }
 
-  // 3. Rotate the AS5600 Goniometer dial pointer to indicate exact knee flexion angle
+  // Keep the goniometer pointer synchronized with the flexion angle.
   if (as5600PointerMesh) {
     as5600PointerMesh.rotation.y = -rad;
   }
