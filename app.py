@@ -904,13 +904,16 @@ function createRealisticShinMesh(skinMaterial) {
   for (let i = 0; i <= nRings; i++) {
     const u = i / nRings; // 0 = knee, 1 = ankle
     const z = -u * shinLen;
-    const calf = Math.exp(-Math.pow((u - 0.29) / 0.21, 2));
-    const upperKnee = Math.exp(-Math.pow(u / 0.13, 2));
+    // Soft, blended calf contour: reduce the abrupt bulge just below the
+    // knee sleeve while retaining a natural posterior calf shape.
+    const calf = Math.exp(-Math.pow((u - 0.34) / 0.27, 2));
+    const upperKnee = Math.exp(-Math.pow(u / 0.16, 2));
     const ankle = Math.exp(-Math.pow((u - 0.94) / 0.07, 2));
 
-    const rx = 0.046 + 0.024 * calf + 0.008 * upperKnee - 0.015 * u + 0.003 * ankle;
-    const ry = 0.043 + 0.017 * calf + 0.007 * upperKnee - 0.013 * u + 0.004 * ankle;
-    const cx = -0.022 * calf + 0.002 * Math.sin(Math.PI * u);
+    // Smaller, broader radius changes avoid a localized swollen-looking bump.
+    const rx = 0.046 + 0.011 * calf + 0.005 * upperKnee - 0.015 * u + 0.003 * ankle;
+    const ry = 0.043 + 0.008 * calf + 0.004 * upperKnee - 0.013 * u + 0.004 * ankle;
+    const cx = -0.010 * calf + 0.002 * Math.sin(Math.PI * u);
     const cy = 0.002 * Math.sin(Math.PI * u);
 
     for (let j = 0; j <= nSegs; j++) {
@@ -919,7 +922,7 @@ function createRealisticShinMesh(skinMaterial) {
 
       // More volume behind the tibia; a restrained front ridge and
       // posterior Achilles narrowing produce a less tube-like profile.
-      const calfBack = 1 + 0.24 * Math.max(0, -c) * calf;
+      const calfBack = 1 + 0.10 * Math.max(0, -c) * calf;
       const tibialFront = 1 - 0.045 * Math.max(0, c);
       const achilles = u > 0.58
         ? 1 - 0.14 * Math.sin(Math.PI * (u - 0.58) / 0.42) * Math.max(0, -c)
