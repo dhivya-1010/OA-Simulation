@@ -1405,6 +1405,57 @@ function createSensorWireMesh(points) {
   return new THREE.Mesh(geo, mat);
 }
 
+// Flat, webbing-style black side strap (not a round cable).
+// The strap stays on the lateral side of the limb and follows the leg contour.
+function createFlatSideStrap(points, width = 0.016, thickness = 0.003) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const segments = 48;
+  const halfW = width / 2;
+  const halfT = thickness / 2;
+  const vertices = [];
+  const indices = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const p = curve.getPoint(t);
+    // A flat ribbon face, oriented outward from the lateral side.
+    vertices.push(
+      p.x - halfW, p.y - halfT, p.z,
+      p.x + halfW, p.y - halfT, p.z,
+      p.x - halfW, p.y + halfT, p.z,
+      p.x + halfW, p.y + halfT, p.z
+    );
+
+    if (i < segments) {
+      const a = i * 4;
+      const b = a + 4;
+      // Front and back faces; both are visible from either side.
+      indices.push(
+        a, b, a + 1, a + 1, b, b + 1,
+        a + 2, a + 3, b + 2, a + 3, b + 3, b + 2
+      );
+      // Thin outer edges.
+      indices.push(
+        a, a + 2, b, a + 2, b + 2, b,
+        a + 1, b + 1, a + 3, a + 3, b + 1, b + 3
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.82,
+    metalness: 0.02,
+    side: THREE.DoubleSide
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
 function init3DScene() {
   const container = document.getElementById("webgl-container");
   const width = container.clientWidth || 500;
@@ -1501,9 +1552,8 @@ function init3DScene() {
     new THREE.Vector3(0.001, -0.091, -0.400),
     new THREE.Vector3(0.000, -0.092, -0.450)
   ];
-  const thighSideCurve = new THREE.CatmullRomCurve3(thighSidePoints);
-  const thighSideCableGeo = new THREE.TubeGeometry(thighSideCurve, 32, 0.0032, 10, false);
-  const thighSideCable = new THREE.Mesh(thighSideCableGeo, wearableBlackMat);
+  // Flat black webbing on the lateral side, running neatly toward the knee.
+  const thighSideCable = createFlatSideStrap(thighSidePoints, 0.018, 0.0035);
   thighGroup.add(thighSideCable);
 
   // Thigh Lateral Anchor Bracket (securing cable to thigh strap)
@@ -1680,9 +1730,8 @@ function init3DScene() {
     new THREE.Vector3(0.020, -0.054, -0.425),  // Transitioning to shoe collar
     new THREE.Vector3(0.025, -0.052, -0.445)   // Plugs directly into Shoe Lateral Connector Puck!
   ];
-  const shinSideCurve = new THREE.CatmullRomCurve3(shinSidePoints);
-  const shinSideCableGeo = new THREE.TubeGeometry(shinSideCurve, 48, 0.0032, 10, false);
-  const shinSideCable = new THREE.Mesh(shinSideCableGeo, wearableBlackMat);
+  // Flat black webbing continues down the lateral shin and into the shoe connector.
+  const shinSideCable = createFlatSideStrap(shinSidePoints, 0.018, 0.0035);
   shinGroup.add(shinSideCable);
 
   // Small Black Retaining Clips & Straps along Calf & Ankle
