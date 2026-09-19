@@ -799,40 +799,36 @@ function createGoniometerDialTexture() {
 
 // 1. Human Thigh (Quadriceps, Hamstrings, IT Band, Supracondylar Taper)
 function createRealisticThighMesh(skinMaterial) {
-  const nRings = 36;
-  const nSegs = 36;
-  const thighLen = 0.44;
-
+  // Continuous skin silhouette: broad upper thigh, soft quadriceps fullness,
+  // and a controlled taper into the knee. Wearables remain separate/unchanged.
+  const nRings = 72, nSegs = 56, thighLen = 0.44;
   const geo = new THREE.BufferGeometry();
-  const positions = [];
-  const indices = [];
+  const positions = [], indices = [];
 
   for (let i = 0; i <= nRings; i++) {
-    const u = i / nRings; // 0 at hip (Z = 0), 1 at knee (Z = -thighLen)
+    const u = i / nRings;
     const z = -u * thighLen;
 
-    // Anatomical radii along thigh: wider at proximal hip, smooth taper toward supracondylar knee
-    const rx = 0.096 * (1.0 - 0.24 * u) + 0.009 * Math.sin(Math.PI * u);
-    const ry = 0.089 * (1.0 - 0.22 * u);
-    const cx = 0.014 * Math.sin(Math.PI * (1.0 - u)); // slight natural anterior curvature
-    const cy = 0.0;
+    // Profile is deliberately fuller through the upper/mid thigh and
+    // narrower at the distal end, avoiding a straight cylinder appearance.
+    const upperMass = Math.exp(-Math.pow((u - 0.22) / 0.30, 2));
+    const distalTaper = Math.exp(-Math.pow((u - 0.96) / 0.10, 2));
+    const rx = 0.070 + 0.024 * upperMass - 0.010 * u + 0.006 * distalTaper;
+    const ry = 0.066 + 0.021 * upperMass - 0.008 * u + 0.004 * distalTaper;
+    const cx = 0.006 + 0.006 * Math.sin(Math.PI * u) - 0.004 * u;
+    const cy = 0.002 * Math.sin(Math.PI * u);
 
     for (let j = 0; j <= nSegs; j++) {
-      const theta = (j % nSegs) * (2.0 * Math.PI / nSegs);
-      const cosT = Math.cos(theta);
-      const sinT = Math.sin(theta);
-
-      // Anatomical muscle shaping: quadriceps anterior (+X), hamstrings posterior (-X), vastus lateralis (-Y)
-      const quadFactor = 1.0 + 0.14 * Math.max(0.0, cosT) * Math.sin(Math.PI * u * 0.85);
-      const hamFactor = 1.0 + 0.09 * Math.max(0.0, -cosT) * Math.sin(Math.PI * (0.2 + 0.7 * u));
-      const latFactor = 1.0 + 0.07 * Math.max(0.0, -sinT) * Math.sin(Math.PI * (0.1 + 0.7 * u));
-
-      const rXMod = rx * quadFactor * hamFactor;
-      const rYMod = ry * latFactor;
-
-      const px = cx + rXMod * cosT;
-      const py = cy + rYMod * sinT;
-      positions.push(px, py, z);
+      const t = (j % nSegs) * 2 * Math.PI / nSegs;
+      const c = Math.cos(t), s = Math.sin(t);
+      const quad = 1 + 0.075 * Math.max(0, c) * Math.sin(Math.PI * u);
+      const hamstring = 1 + 0.065 * Math.max(0, -c) * upperMass;
+      const innerOuter = 1 + 0.025 * Math.cos(2 * t) * Math.sin(Math.PI * u);
+      positions.push(
+        cx + rx * c * quad * hamstring * innerOuter,
+        cy + ry * s * innerOuter,
+        z
+      );
     }
   }
 
@@ -840,10 +836,9 @@ function createRealisticThighMesh(skinMaterial) {
     for (let j = 0; j < nSegs; j++) {
       const a = i * (nSegs + 1) + j;
       const b = (i + 1) * (nSegs + 1) + j;
-      const c = (i + 1) * (nSegs + 1) + (j + 1);
-      const d = i * (nSegs + 1) + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      const c = (i + 1) * (nSegs + 1) + j + 1;
+      const d = i * (nSegs + 1) + j + 1;
+      indices.push(a, b, d, b, c, d);
     }
   }
 
@@ -853,12 +848,12 @@ function createRealisticThighMesh(skinMaterial) {
 
   const mesh = new THREE.Mesh(geo, skinMaterial);
 
-  // Hip top cap (smooth rounded dome at Z = 0)
-  const hipCapGeo = new THREE.SphereGeometry(0.093, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2);
-  hipCapGeo.scale(1.0, 0.93, 0.35);
-  const hipCap = new THREE.Mesh(hipCapGeo, skinMaterial);
-  hipCap.position.set(0.008, 0, 0);
-  mesh.add(hipCap);
+  // Soft, rounded proximal cap; same attachment point as the original.
+  const capGeo = new THREE.SphereGeometry(0.082, 32, 24);
+  capGeo.scale(1.0, 0.94, 0.48);
+  const cap = new THREE.Mesh(capGeo, skinMaterial);
+  cap.position.set(0.006, 0, 0.006);
+  mesh.add(cap);
 
   return mesh;
 }
@@ -867,89 +862,75 @@ function createRealisticThighMesh(skinMaterial) {
 function createRealisticKneeJoint(skinMaterial) {
   const kneeGroup = new THREE.Group();
 
-  // Patella (Kneecap) - prominent rounded oval anterior contour
-  const patellaGeo = new THREE.SphereGeometry(0.033, 24, 20);
-  patellaGeo.scale(0.85, 0.95, 1.25);
-  const patellaMesh = new THREE.Mesh(patellaGeo, skinMaterial);
-  patellaMesh.position.set(0.064, 0.0, -0.45);
-  kneeGroup.add(patellaMesh);
+  // Rounded joint envelope blends the thigh into the upper shin.
+  // Coordinates are intentionally kept compatible with the existing
+  // kneeGroup.position and sleeve/device hierarchy.
+  const jointGeo = new THREE.SphereGeometry(0.074, 32, 24);
+  jointGeo.scale(1.0, 1.12, 0.92);
+  const joint = new THREE.Mesh(jointGeo, skinMaterial);
+  joint.position.set(0.008, 0, -0.45);
+  kneeGroup.add(joint);
 
-  // Femoral & Tibial Condyles (Medial & Lateral joint surface transitions)
-  const condyleGeo = new THREE.SphereGeometry(0.043, 20, 16);
-  condyleGeo.scale(1.1, 0.85, 0.95);
+  // Patella: a flattened anatomical oval on the anterior (+X / toe-facing)
+  // side, not a round ball sticking out sideways.
+  const patellaGeo = new THREE.SphereGeometry(0.031, 32, 24);
+  patellaGeo.scale(0.48, 1.02, 1.22);
+  const patella = new THREE.Mesh(patellaGeo, skinMaterial);
+  patella.position.set(0.078, 0, -0.45);
+  kneeGroup.add(patella);
 
-  const medCondyle = new THREE.Mesh(condyleGeo, skinMaterial);
-  medCondyle.position.set(0.015, 0.054, -0.448);
-  kneeGroup.add(medCondyle);
+  // Gentle medial/lateral condylar fullness at the joint line.
+  const condyleGeo = new THREE.SphereGeometry(0.036, 24, 20);
+  condyleGeo.scale(0.90, 0.90, 1.05);
+  const medial = new THREE.Mesh(condyleGeo, skinMaterial);
+  medial.position.set(0.006, 0.047, -0.452);
+  kneeGroup.add(medial);
 
-  const latCondyle = new THREE.Mesh(condyleGeo, skinMaterial);
-  latCondyle.position.set(0.015, -0.054, -0.448);
-  kneeGroup.add(latCondyle);
-
-  // Central joint core connecting thigh & shin smoothly
-  const jointCoreGeo = new THREE.CylinderGeometry(0.072, 0.068, 0.085, 24);
-  const jointCore = new THREE.Mesh(jointCoreGeo, skinMaterial);
-  jointCore.position.set(0.012, 0, -0.45);
-  jointCore.rotation.x = Math.PI / 2;
-  kneeGroup.add(jointCore);
+  const lateral = new THREE.Mesh(condyleGeo, skinMaterial);
+  lateral.position.set(0.006, -0.047, -0.452);
+  kneeGroup.add(lateral);
 
   return kneeGroup;
 }
 
 // 3. Anatomical Shin / Lower Leg (Gastrocnemius, Soleus, Tibial Crest, Achilles, Malleoli)
 function createRealisticShinMesh(skinMaterial) {
-  const nRings = 40;
-  const nSegs = 36;
-  const shinLen = 0.45;
-
+  // Calf belly sits posteriorly (-X), while the tibial side stays smoother
+  // and the lower leg narrows naturally toward the ankle.
+  const nRings = 72, nSegs = 56, shinLen = 0.45;
   const geo = new THREE.BufferGeometry();
-  const positions = [];
-  const indices = [];
+  const positions = [], indices = [];
 
   for (let i = 0; i <= nRings; i++) {
-    const u = i / nRings; // 0 at knee (Z = 0 in local shinGroup), 1 at ankle (Z = -shinLen)
+    const u = i / nRings; // 0 = knee, 1 = ankle
     const z = -u * shinLen;
+    const calf = Math.exp(-Math.pow((u - 0.29) / 0.21, 2));
+    const upperKnee = Math.exp(-Math.pow(u / 0.13, 2));
+    const ankle = Math.exp(-Math.pow((u - 0.94) / 0.07, 2));
 
-    // Calf muscle belly (gastrocnemius & soleus) prominent at u = 0.16 - 0.46
-    const calfBulge = 0.030 * Math.exp(-Math.pow((u - 0.27) / 0.16, 2));
-
-    // Ankle malleoli flare near u = 0.91 - 0.99
-    const malleolusFlare = 0.010 * Math.exp(-Math.pow((u - 0.95) / 0.05, 2));
-
-    const rx = 0.061 + calfBulge - 0.026 * u;
-    const ry = 0.057 + 0.58 * calfBulge - 0.025 * u + malleolusFlare;
-
-    // Posterior shift (-X) for gastrocnemius muscle belly volume
-    const cx = -0.018 * (calfBulge / 0.030);
-    const cy = 0.004 * Math.sin(Math.PI * u);
+    const rx = 0.046 + 0.024 * calf + 0.008 * upperKnee - 0.015 * u + 0.003 * ankle;
+    const ry = 0.043 + 0.017 * calf + 0.007 * upperKnee - 0.013 * u + 0.004 * ankle;
+    const cx = -0.022 * calf + 0.002 * Math.sin(Math.PI * u);
+    const cy = 0.002 * Math.sin(Math.PI * u);
 
     for (let j = 0; j <= nSegs; j++) {
-      const theta = (j % nSegs) * (2.0 * Math.PI / nSegs);
-      const cosT = Math.cos(theta);
-      const sinT = Math.sin(theta);
+      const t = (j % nSegs) * 2 * Math.PI / nSegs;
+      const c = Math.cos(t), s = Math.sin(t);
 
-      // Front (+X): distinct subcutaneous anterior tibial crest
-      // Back (-X): large rounded gastrocnemius medial and lateral muscle bellies
-      const postBulge = 1.0 + 0.32 * Math.max(0.0, -cosT) * (calfBulge / 0.030);
-      const antRidge = 1.0 - 0.09 * Math.max(0.0, cosT) * (1.0 - u * 0.4);
-      const achillesNarrow = u > 0.58 ? (1.0 - 0.18 * Math.sin(Math.PI * ((u - 0.58) / 0.42)) * Math.max(0.0, -cosT)) : 1.0;
+      // More volume behind the tibia; a restrained front ridge and
+      // posterior Achilles narrowing produce a less tube-like profile.
+      const calfBack = 1 + 0.24 * Math.max(0, -c) * calf;
+      const tibialFront = 1 - 0.045 * Math.max(0, c);
+      const achilles = u > 0.58
+        ? 1 - 0.14 * Math.sin(Math.PI * (u - 0.58) / 0.42) * Math.max(0, -c)
+        : 1;
+      const ankleContour = 1 + 0.07 * ankle * Math.abs(s);
 
-      // Asymmetric malleoli: Medial (+Y) higher & anterior; Lateral (-Y) lower & posterior
-      let malleolusMod = 1.0;
-      if (u > 0.85) {
-        if (sinT > 0.25) {
-          malleolusMod += 0.22 * Math.exp(-Math.pow((u - 0.93) / 0.05, 2)) * sinT; // Medial malleolus
-        } else if (sinT < -0.25) {
-          malleolusMod += 0.25 * Math.exp(-Math.pow((u - 0.96) / 0.05, 2)) * Math.abs(sinT); // Lateral malleolus
-        }
-      }
-
-      const rXMod = rx * postBulge * antRidge * achillesNarrow;
-      const rYMod = ry * malleolusMod;
-
-      const px = cx + rXMod * cosT;
-      const py = cy + rYMod * sinT;
-      positions.push(px, py, z);
+      positions.push(
+        cx + rx * c * calfBack * tibialFront * achilles,
+        cy + ry * s * ankleContour,
+        z
+      );
     }
   }
 
@@ -957,17 +938,15 @@ function createRealisticShinMesh(skinMaterial) {
     for (let j = 0; j < nSegs; j++) {
       const a = i * (nSegs + 1) + j;
       const b = (i + 1) * (nSegs + 1) + j;
-      const c = (i + 1) * (nSegs + 1) + (j + 1);
-      const d = i * (nSegs + 1) + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      const c = (i + 1) * (nSegs + 1) + j + 1;
+      const d = i * (nSegs + 1) + j + 1;
+      indices.push(a, b, d, b, c, d);
     }
   }
 
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-
   return new THREE.Mesh(geo, skinMaterial);
 }
 
