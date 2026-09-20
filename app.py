@@ -734,7 +734,7 @@ function createTextSprite(text, fontSize = 28, color = "#1e293b") {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.minFilter = THREE.LinearFilter;
-  const spriteMaterial = new THREE.SpriteMaterial({ map: texture, depthTest: false });
+  const spriteMaterial = new THREE.SpriteMaterial({ map: texture, depthTest: true });
   const sprite = new THREE.Sprite(spriteMaterial);
   sprite.scale.set(0.18, 0.045, 1.0);
   return sprite;
@@ -1456,6 +1456,55 @@ function createFlatSideStrap(points, width = 0.016, thickness = 0.003) {
   return new THREE.Mesh(geo, mat);
 }
 
+// Flat, webbing-style posterior strap (following posterior leg contour).
+// Oriented so the flat face sits flush against the rear (-X) surface of the limb.
+function createFlatPosteriorStrap(points, width = 0.020, thickness = 0.003) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const segments = 48;
+  const halfW = width / 2;
+  const halfT = thickness / 2;
+  const vertices = [];
+  const indices = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const p = curve.getPoint(t);
+    // Flat ribbon face on posterior surface: width along Y (mediolateral), thickness along X (anteroposterior)
+    vertices.push(
+      p.x - halfT, p.y - halfW, p.z,
+      p.x - halfT, p.y + halfW, p.z,
+      p.x + halfT, p.y - halfW, p.z,
+      p.x + halfT, p.y + halfW, p.z
+    );
+
+    if (i < segments) {
+      const a = i * 4;
+      const b = a + 4;
+      indices.push(
+        a, b, a + 1, a + 1, b, b + 1,
+        a + 2, a + 3, b + 2, a + 3, b + 3, b + 2
+      );
+      indices.push(
+        a, a + 2, b, a + 2, b + 2, b,
+        a + 1, b + 1, a + 3, a + 3, b + 1, b + 3
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.82,
+    metalness: 0.02,
+    side: THREE.DoubleSide
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
 function init3DScene() {
   const container = document.getElementById("webgl-container");
   const width = container.clientWidth || 500;
@@ -1568,12 +1617,36 @@ function init3DScene() {
   thighClip.position.set(0.006, -0.090, -0.330);
   thighGroup.add(thighClip);
 
-  // POSTERIOR BACK STRAP — wide, flat webbing (rear of thigh).
-  // Runs from the thigh cuff down to the knee sleeve; lateral side strap is untouched.
-  const thighPostSpineGeo = new THREE.BoxGeometry(0.038, 0.006, 0.23);
-  const thighPostSpine = new THREE.Mesh(thighPostSpineGeo, wearableBlackMat);
-  thighPostSpine.position.set(-0.088, 0.0, -0.335);
-  thighGroup.add(thighPostSpine);
+  // THIGH POSTERIOR STRAP & RETENTION FASTENERS
+  // 1. Posterior retention buckle & velcro closure pad on the Thigh Strap
+  const thighBuckleGeo = new THREE.BoxGeometry(0.008, 0.046, 0.036);
+  const thighBuckle = new THREE.Mesh(thighBuckleGeo, clipMat);
+  thighBuckle.position.set(-0.078, 0.0, -0.220);
+  thighGroup.add(thighBuckle);
+
+  const thighDringGeo = new THREE.TorusGeometry(0.012, 0.0025, 8, 20);
+  const thighDring = new THREE.Mesh(thighDringGeo, clipMat);
+  thighDring.position.set(-0.082, 0.0, -0.220);
+  thighDring.rotation.y = Math.PI / 2;
+  thighGroup.add(thighDring);
+
+  // 2. Anatomically contoured posterior tendon/harness webbing
+  // Follows hamstring curvature from thigh cuff down to the knee sleeve upper cuff
+  const thighPosteriorPoints = [
+    new THREE.Vector3(-0.078, 0.0, -0.220),  // Anchoring at Thigh Strap buckle
+    new THREE.Vector3(-0.075, 0.0, -0.260),  // Conforming to hamstring curve
+    new THREE.Vector3(-0.074, 0.0, -0.300),  // Mid-distal thigh contour
+    new THREE.Vector3(-0.076, 0.0, -0.335),  // Approaching knee sleeve
+    new THREE.Vector3(-0.080, 0.0, -0.360)   // Anchoring flush into Knee Sleeve upper cuff
+  ];
+  const thighPosteriorStrap = createFlatPosteriorStrap(thighPosteriorPoints, 0.020, 0.0035);
+  thighGroup.add(thighPosteriorStrap);
+
+  // Thigh posterior guide clip
+  const thighPostClipGeo = new THREE.BoxGeometry(0.008, 0.026, 0.014);
+  const thighPostClip = new THREE.Mesh(thighPostClipGeo, clipMat);
+  thighPostClip.position.set(-0.075, 0.0, -0.300);
+  thighGroup.add(thighPostClip);
 
   // ==========================================================================
   // HIERARCHY 2: KNEE (AT ROTATION PIVOT [0, 0, -0.45])
@@ -1764,13 +1837,54 @@ function init3DScene() {
   shinClip4.position.set(0.014, -0.055, -0.395);
   shinGroup.add(shinClip4);
 
-  // POSTERIOR BACK STRAP — wide, flat webbing (rear of shin).
-  // Starts at the knee hinge and continues down to the ankle/shoe heel connection.
-  // This is separate from the lateral side strap, which remains unchanged.
-  const shinPostSpineGeo = new THREE.BoxGeometry(0.038, 0.006, 0.43);
-  const shinPostSpine = new THREE.Mesh(shinPostSpineGeo, wearableBlackMat);
-  shinPostSpine.position.set(-0.072, 0.0, -0.215);
-  shinGroup.add(shinPostSpine);
+  // SHIN POSTERIOR STRAP & RETENTION FASTENERS
+  // 1. Posterior retention buckle & velcro closure pad on the Shin Strap
+  const shinBuckleGeo = new THREE.BoxGeometry(0.008, 0.042, 0.034);
+  const shinBuckle = new THREE.Mesh(shinBuckleGeo, clipMat);
+  shinBuckle.position.set(-0.073, 0.0, -0.200);
+  shinGroup.add(shinBuckle);
+
+  const shinDringGeo = new THREE.TorusGeometry(0.011, 0.0025, 8, 20);
+  const shinDring = new THREE.Mesh(shinDringGeo, clipMat);
+  shinDring.position.set(-0.077, 0.0, -0.200);
+  shinDring.rotation.y = Math.PI / 2;
+  shinGroup.add(shinDring);
+
+  // 2. Anatomically contoured posterior calf & Achilles harness webbing
+  // Curves smoothly over the gastrocnemius, conforms to Achilles narrowing, and docks to shoe heel
+  const shinPosteriorPoints = [
+    new THREE.Vector3(-0.074, 0.0, -0.085),  // Exiting lower hem of knee sleeve
+    new THREE.Vector3(-0.070, 0.0, -0.140),  // Conforming to upper calf fullness
+    new THREE.Vector3(-0.073, 0.0, -0.200),  // Passing through Shin Strap buckle
+    new THREE.Vector3(-0.052, 0.0, -0.275),  // Following calf taper towards Achilles
+    new THREE.Vector3(-0.038, 0.0, -0.340),  // Contouring snugly over Achilles tendon
+    new THREE.Vector3(-0.035, 0.0, -0.395),  // Lower Achilles tendon above ankle
+    new THREE.Vector3(-0.046, 0.0, -0.430),  // Transitioning into Shoe Heel Counter
+    new THREE.Vector3(-0.050, 0.0, -0.450)   // Anchoring firmly into shoe heel bracket
+  ];
+  const shinPosteriorStrap = createFlatPosteriorStrap(shinPosteriorPoints, 0.020, 0.0035);
+  shinGroup.add(shinPosteriorStrap);
+
+  // Retaining clips along posterior calf & Achilles
+  const shinPostClipGeo = new THREE.BoxGeometry(0.008, 0.026, 0.014);
+  const shinPostClip1 = new THREE.Mesh(shinPostClipGeo, clipMat);
+  shinPostClip1.position.set(-0.071, 0.0, -0.140);
+  shinGroup.add(shinPostClip1);
+
+  const shinPostClip2 = new THREE.Mesh(shinPostClipGeo, clipMat);
+  shinPostClip2.position.set(-0.052, 0.0, -0.275);
+  shinGroup.add(shinPostClip2);
+
+  const shinAchillesClipGeo = new THREE.BoxGeometry(0.007, 0.022, 0.014);
+  const shinAchillesClip = new THREE.Mesh(shinAchillesClipGeo, clipMat);
+  shinAchillesClip.position.set(-0.036, 0.0, -0.360);
+  shinGroup.add(shinAchillesClip);
+
+  // Rear Shoe Heel Connector Puck (anchoring posterior strap to shoe)
+  const heelPuckGeo = new THREE.BoxGeometry(0.010, 0.028, 0.018);
+  const heelPuck = new THREE.Mesh(heelPuckGeo, clipMat);
+  heelPuck.position.set(-0.048, 0.0, -0.440);
+  shinGroup.add(heelPuck);
 
   // 5. Human Foot & Wearable Athletic Assessment Shoe Group
   const footAndShoeGroup = createRealisticFootAndShoe(skinMaterial);
