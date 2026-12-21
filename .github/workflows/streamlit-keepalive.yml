@@ -1,0 +1,23 @@
+name: Keep Streamlit app awake
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping app every 10 hours
+        env:
+          APP_URL: https://oa-simulation.streamlit.app/
+        run: |
+          epoch_hour=$(( $(date -u +%s) / 3600 ))
+          if (( epoch_hour % 10 != 0 )); then
+            echo 'Not a 10-hour ping boundary; skipping.'
+            exit 0
+          fi
+          curl --fail --silent --show-error --location --max-time 30 \\
+            --output /dev/null \\
+            --write-out 'HTTP %{http_code}\\n' \\
+            "$APP_URL"
