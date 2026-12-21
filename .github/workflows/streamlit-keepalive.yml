@@ -17,7 +17,7 @@ jobs:
             echo 'Not a 10-hour ping boundary; skipping.'
             exit 0
           fi
-          curl --fail --silent --show-error --location --max-time 30 \\
-            --output /dev/null \\
-            --write-out 'HTTP %{http_code}\\n' \\
+          curl --fail --silent --show-error --location --max-time 30 \
+            --output /dev/null \
+            --write-out 'HTTP %{http_code}\n' \
             "$APP_URL"
